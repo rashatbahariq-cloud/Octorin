@@ -63,7 +63,6 @@ Reproduce: see `README.md`. The seeded data is **DEMO** data only.
 - **Load / concurrency** at production scale (the design is far below PostgreSQL limits, but nothing was measured).
 - Real devices: iOS Safari, low-end Android, camera QR scanning (the `BarcodeDetector` path and manual fallback exist; scanning was not exercised).
 - The offline **client** end-to-end in a browser (PIN vault encryption, IndexedDB outbox, automatic sync on reconnect, permit refresh). Only shell caching and the server-side sync were tested.
-- MFA enrolment flow (tests run with `MFA_ENFORCE=false`).
 - Printing quality of reports on paper / browser PDF export; large report volumes.
 - Penetration testing, dependency vulnerability audit, backup of `ATTACHMENT_KEY`.
 - User-acceptance testing with the company's staff (required by the directive and **not done**).
