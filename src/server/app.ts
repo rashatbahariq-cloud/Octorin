@@ -161,6 +161,8 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
     return { plate: v.plate_no, svg, manualCode: `MRS1:${v.qr_token}` };
   });
   route('GET', '/api/vehicles/:id/drivers', ['fuel.authorize', 'master.read'], (r) => mst.driversForVehicle(db, uuid((r.params as any).id, 'id')));
+  route('POST', '/api/drivers/import', ['master.write', 'users.manage'], (r, u) => { const b = body(r); if (!Array.isArray(b.rows)) throw E(400, 'VALIDATION', 'rows must be an array'); return mst.importDrivers(db, u, b.rows, b.dryRun !== false); });
+  route('POST', '/api/driver-authorizations/import', 'master.write', (r, u) => { const b = body(r); if (!Array.isArray(b.rows)) throw E(400, 'VALIDATION', 'rows must be an array'); return mst.importAuthorizations(db, u, b.rows, b.dryRun !== false); });
   route('GET', '/api/drivers', 'master.read', (_r, u) => mst.listDrivers(db, u));
   route('POST', '/api/drivers', ['master.write', 'users.manage'], (r, u) => {
     const b = body(r);

@@ -1,8 +1,8 @@
 import type { Db, Tx } from '../db.ts';
 import { audit, type Ctx } from '../audit.ts';
 import { E } from '../errors.ts';
-import { randomToken } from '../crypto.ts';
-import { createUser, disableUser, revokeDevice, type AuthUser } from './auth.ts';
+import { randomToken, hashPassword } from '../crypto.ts';
+import { createUser, insertUser, disableUser, revokeDevice, type AuthUser } from './auth.ts';
 
 const ctxOf = (u: AuthUser): Ctx => ({ userId: u.id, roles: u.roles, deviceUid: u.deviceUid ?? undefined });
 
@@ -337,5 +337,88 @@ export async function setRolePermissions(db: Db, u: AuthUser, roleCode: string, 
     for (const p of want) await t.query('INSERT INTO role_permissions (role_id, permission) VALUES ($1,$2)', [role.id, p]);
     await audit(t, ctxOf(u), 'role.permissions_update', 'role', role.id, { role: role.code, added: want.filter((p) => !before.includes(p)), removed: before.filter((p: string) => !want.includes(p)) });
     return { ok: true, role: role.code, permissions: want };
+  });
+}
+
+// ───────────── Bulk import: drivers and driver authorizations ─────────────
+export interface DriverImportRow { username?: string; fullName?: string; phone?: string; employeeNo?: string; governorate?: string; password?: string; language?: string }
+export interface AuthImportRow { driver?: string; plate?: string; validFrom?: string; validTo?: string }
+type Problem = { line: number; key: string; error: string };
+const clean = (v: unknown) => (v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim());
+
+/** All-or-nothing driver import. A blank password gets a random temporary one (returned ONCE in the result; the driver must change it at first sign-in). */
+export async function importDrivers(db: Db, u: AuthUser, rows: DriverImportRow[], dryRun: boolean) {
+  if (!rows.length) throw E(400, 'VALIDATION', 'No rows');
+  if (rows.length > 300) throw E(400, 'IMPORT_TOO_LARGE', 'At most 300 rows per import');
+  const govs = new Map((await db.query<any>('SELECT code, id FROM governorates')).rows.map((r: any) => [r.code.toUpperCase(), r.id]));
+  const taken = new Set((await db.query<any>('SELECT lower(username) u FROM users')).rows.map((r: any) => r.u));
+  const problems: Problem[] = [], seen = new Set<string>();
+  const ready: { line: number; username: string; fullName: string; phone: string; employeeNo?: string; gov?: string; language: string; password: string; generated: boolean }[] = [];
+  rows.forEach((r, idx) => {
+    const line = idx + 2, username = clean(r.username) ?? '', bad = (error: string) => problems.push({ line, key: username, error });
+    if (username.length < 3 || username.length > 60 || !/^[A-Za-z0-9._-]+$/.test(username)) return bad('USERNAME_INVALID');
+    if (seen.has(username.toLowerCase())) return bad('DUPLICATE_IN_FILE'); seen.add(username.toLowerCase());
+    if (taken.has(username.toLowerCase())) return bad('USERNAME_TAKEN');
+    const fullName = clean(r.fullName); if (!fullName || fullName.length > 150) return bad('NAME_INVALID');
+    const phone = clean(r.phone); if (!phone || !/^[0-9+() -]{6,30}$/.test(phone)) return bad('PHONE_INVALID');
+    const gcode = clean(r.governorate); const gov = gcode ? govs.get(gcode.toUpperCase()) : undefined; if (gcode && !gov) return bad('GOVERNORATE_UNKNOWN');
+    const language = clean(r.language) ?? 'ar'; if (!['ar', 'en', 'fr', 'es', 'ru', 'zh'].includes(language)) return bad('LANGUAGE_INVALID');
+    const pw = clean(r.password); if (pw && pw.length < 10) return bad('WEAK_PASSWORD');
+    ready.push({ line, username, fullName, phone, employeeNo: clean(r.employeeNo), gov, language, password: pw ?? randomToken(12), generated: !pw });
+  });
+  if (problems.length) return { ok: false, imported: 0, problems };
+  if (dryRun) return { ok: true, dryRun: true, imported: 0, valid: ready.length, problems: [] };
+  const hashes = await Promise.all(ready.map((d) => hashPassword(d.password)));
+  const ctx = ctxOf(u);
+  const credentials = await db.tx(async (t) => {
+    const out: { username: string; temporaryPassword: string }[] = [];
+    for (const [i, d] of ready.entries()) {
+      const userId = await insertUser(t, ctx, { username: d.username, password: d.password, fullName: d.fullName, roleCodes: ['driver'], phone: d.phone, employeeNo: d.employeeNo, governorateId: d.gov ?? null, language: d.language, mustChange: true }, hashes[i]);
+      const dr = (await t.query<any>(`INSERT INTO drivers (user_id, full_name, phone, employee_no, governorate_id) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [userId, d.fullName, d.phone, d.employeeNo ?? null, d.gov ?? null])).rows[0];
+      await audit(t, ctx, 'driver.create', 'driver', dr.id, { username: d.username, via: 'import' });
+      if (d.generated) out.push({ username: d.username, temporaryPassword: d.password });
+    }
+    await audit(t, ctx, 'driver.import', 'driver', undefined, { count: ready.length });
+    return out;
+  });
+  return { ok: true, dryRun: false, imported: ready.length, problems: [], credentials };
+}
+
+const parseDay = (v: string | undefined, endOfDay: boolean) => {
+  if (!v) return null; const m = /^(\d{4})-(\d{2})-(\d{2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(v); if (!m) return null;
+  const d = new Date(/T/.test(v) ? v : `${v}T${endOfDay ? '23:59:59' : '00:00:00'}+03:00`); return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/** All-or-nothing driver↔vehicle authorization import (driver by username, vehicle by plate; plain dates are business-day boundaries in Baghdad time). */
+export async function importAuthorizations(db: Db, u: AuthUser, rows: AuthImportRow[], dryRun: boolean) {
+  if (!rows.length) throw E(400, 'VALIDATION', 'No rows');
+  if (rows.length > 1000) throw E(400, 'IMPORT_TOO_LARGE', 'At most 1000 rows per import');
+  return db.tx(async (t) => {
+    const drivers = new Map((await t.query<any>(`SELECT d.id, lower(us.username) un, d.status FROM drivers d JOIN users us ON us.id=d.user_id`)).rows.map((r: any) => [r.un, r]));
+    const vehicles = new Map((await t.query<any>(`SELECT id, upper(plate_no) p, status FROM vehicles`)).rows.map((r: any) => [r.p, r]));
+    const problems: Problem[] = [], ready: { driverId: string; vehicleId: string; from: Date; to: Date }[] = [], seen: { driverId: string; vehicleId: string; from: Date; to: Date }[] = [];
+    for (const [idx, r] of rows.entries()) {
+      const line = idx + 2, key = `${clean(r.driver) ?? ''} / ${clean(r.plate) ?? ''}`, bad = (error: string) => problems.push({ line, key, error });
+      const d = drivers.get((clean(r.driver) ?? '').toLowerCase()); if (!d) { bad('DRIVER_UNKNOWN'); continue; }
+      if (d.status !== 'active') { bad('DRIVER_INACTIVE'); continue; }
+      const v = vehicles.get((clean(r.plate) ?? '').toUpperCase()); if (!v) { bad('VEHICLE_UNKNOWN'); continue; }
+      if (v.status !== 'active') { bad('VEHICLE_INACTIVE'); continue; }
+      const from = parseDay(clean(r.validFrom), false), to = parseDay(clean(r.validTo), true);
+      if (!from || !to) { bad('DATE_INVALID'); continue; }
+      if (to <= from) { bad('DATE_RANGE'); continue; }
+      const clash = (a: { driverId: string; vehicleId: string; from: Date; to: Date }) => a.driverId === d.id && a.vehicleId === v.id && a.from < to && a.to > from;
+      if (seen.some(clash)) { bad('DUPLICATE_IN_FILE'); continue; }
+      const ex = await t.query(`SELECT 1 FROM driver_authorizations WHERE driver_id=$1 AND vehicle_id=$2 AND status='active' AND valid_from < $4 AND valid_to > $3`, [d.id, v.id, from.toISOString(), to.toISOString()]);
+      if (ex.rowCount) { bad('ALREADY_AUTHORIZED'); continue; }
+      const item = { driverId: d.id, vehicleId: v.id, from, to }; seen.push(item); ready.push(item);
+    }
+    if (problems.length) return { ok: false, imported: 0, problems };
+    if (dryRun) return { ok: true, dryRun: true, imported: 0, valid: ready.length, problems: [] };
+    for (const a of ready) {
+      const r = (await t.query<any>(`INSERT INTO driver_authorizations (driver_id, vehicle_id, valid_from, valid_to, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [a.driverId, a.vehicleId, a.from.toISOString(), a.to.toISOString(), u.id])).rows[0];
+      await audit(t, ctxOf(u), 'driver_auth.grant', 'driver_authorization', r.id, { driverId: a.driverId, vehicleId: a.vehicleId, via: 'import' });
+    }
+    await audit(t, ctxOf(u), 'driver_auth.import', 'driver_authorization', undefined, { count: ready.length });
+    return { ok: true, dryRun: false, imported: ready.length, problems: [] };
   });
 }

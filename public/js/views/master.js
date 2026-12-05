@@ -31,35 +31,7 @@ export async function vehicles({ api, t, can, lang }) {
     modal(t('v.add'), f.el, [{ label: t('common.save'), cls: 'pri', run: async () => { const x = await guard(() => api.post('/api/vehicles', f.values()), t('common.saved')); if (x) { load(); return true; } return false; } }, { label: t('common.cancel') }]);
   }
   await load();
-  const COLS = ['plate', 'vin', 'fuel', 'governorate', 'type', 'tank', 'perFill', 'daily', 'monthly', 'costCenter'];
-  function parseCsv(text) {
-    const rows = []; let row = [], cur = '', q = false;
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i];
-      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
-      else if (ch === '"') q = true;
-      else if (ch === ',' || ch === ';') { row.push(cur); cur = ''; }
-      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); cur = ''; if (row.some((c) => c.trim())) rows.push(row); row = []; }
-      else cur += ch;
-    }
-    row.push(cur); if (row.some((c) => c.trim())) rows.push(row);
-    return rows;
-  }
-  function importCsv() {
-    const file = h('input', { type: 'file', accept: '.csv,text/csv' }), report = h('div', {}); let rows = null;
-    const tpl = h('a', { class: 'btn sm', download: 'vehicles-template.csv', href: 'data:text/csv;charset=utf-8,' + encodeURIComponent(COLS.join(',') + '\nABC-1234,,DIESEL,KRB,truck,200,150,300,3000,CC-01\n') }, t('imp.template'));
-    file.addEventListener('change', async () => {
-      const text = (await file.files[0].text()).replace(/^\uFEFF/, ''); const all = parseCsv(text); const head = all[0].map((x) => x.trim());
-      if (!COLS.every((c) => head.includes(c))) { report.replaceChildren(h('p', { class: 'bad' }, t('imp.badHeader', { cols: COLS.join(', ') }))); rows = null; return; }
-      rows = all.slice(1).map((r) => Object.fromEntries(head.map((c, i) => [c, (r[i] ?? '').trim()])));
-      const res = await guard(() => api.post('/api/vehicles/import', { rows, dryRun: true })); if (!res) return;
-      report.replaceChildren(res.ok ? h('p', {}, badge(t('imp.ok', { n: res.valid }), 'ok')) : h('div', {}, h('p', { class: 'bad' }, t('imp.problems', { n: res.problems.length })),
-        table([{ label: t('imp.line'), num: true, render: (r) => String(r.line) }, { label: t('f.plate'), render: (r) => h('span', { class: 'ltr' }, r.plate) }, { label: t('imp.error'), render: (r) => t('imp.' + r.error) }], res.problems)));
-      if (!res.ok) rows = null;
-    });
-    modal(t('imp.title'), h('div', {}, h('p', { class: 'muted' }, t('imp.help', { cols: COLS.join(', ') })), tpl, h('div', { style: 'margin:.6rem 0' }, file), report),
-      [{ label: t('imp.run'), cls: 'pri', run: async () => { if (!rows) { return false; } const res = await guard(() => api.post('/api/vehicles/import', { rows, dryRun: false }), t('common.saved')); if (res && res.ok) { load(); return true; } return false; } }, { label: t('common.cancel') }]);
-  }
+  const importCsv = () => csvImporter({ api, t, title: 'imp.title', endpoint: '/api/vehicles/import', file: 'vehicles', cols: ['plate', 'vin', 'fuel', 'governorate', 'type', 'tank', 'perFill', 'daily', 'monthly', 'costCenter'], example: 'ABC-1234,,DIESEL,KRB,truck,200,150,300,3000,CC-01', keyLabel: 'f.plate', onDone: load });
   return h('div', {}, h('div', { class: 'row sb' }, h('h1', {}, t('nav.vehicles')), can('master.write') ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: importCsv }, t('imp.title')), h('button', { class: 'btn gold', onclick: add }, '+ ', t('v.add'))) : null),
     h('div', { style: 'max-width:260px;margin-bottom:.8rem' }, h('input', { placeholder: t('f.plate'), dir: 'ltr', oninput: (e) => { clearTimeout(e.target._t); e.target._t = setTimeout(() => { q = e.target.value; load(); }, 300); } })), out);
 }
@@ -83,7 +55,9 @@ export async function drivers({ api, t, can, lang }) {
     modal(t('d.add'), f.el, [{ label: t('common.save'), cls: 'pri', run: async () => { const x = await guard(() => api.post('/api/drivers', f.values()), t('common.saved')); if (x) { load(); return true; } return false; } }, { label: t('common.cancel') }]);
   }
   await load();
-  return h('div', {}, h('div', { class: 'row sb' }, h('h1', {}, t('nav.drivers')), can('master.write') ? h('button', { class: 'btn gold', onclick: add }, '+ ', t('d.add')) : null), out);
+  const importDrivers = () => csvImporter({ api, t, title: 'imp.drivers', endpoint: '/api/drivers/import', file: 'drivers', cols: ['username', 'fullName', 'phone', 'employeeNo', 'governorate', 'language', 'password'], example: 'driver.ali,Ali Hassan,07701234567,E-101,KRB,ar,', keyLabel: 'login.user', showCredentials: true, onDone: load });
+  const importAuths = () => csvImporter({ api, t, title: 'imp.auths', endpoint: '/api/driver-authorizations/import', file: 'authorizations', cols: ['driver', 'plate', 'validFrom', 'validTo'], example: 'driver.ali,ABC-1234,2027-01-01,2027-12-31', keyLabel: 'imp.key', onDone: load });
+  return h('div', {}, h('div', { class: 'row sb' }, h('h1', {}, t('nav.drivers')), can('master.write') ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: importDrivers }, t('imp.drivers')), h('button', { class: 'btn', onclick: importAuths }, t('imp.auths')), h('button', { class: 'btn gold', onclick: add }, '+ ', t('d.add'))) : null), out);
 }
 
 export async function stations({ api, t, can, lang }) {
@@ -115,4 +89,44 @@ export async function stations({ api, t, can, lang }) {
   }
   await load();
   return h('div', {}, h('h1', {}, t('nav.stations')), out);
+}
+
+function parseCsv(text) {
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',' || ch === ';') { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); cur = ''; if (row.some((c) => c.trim())) rows.push(row); row = []; }
+    else cur += ch;
+  }
+  row.push(cur); if (row.some((c) => c.trim())) rows.push(row);
+  return rows;
+}
+
+/** Generic validated CSV import: dry run first (every row checked, nothing saved on any error), then commit. */
+function csvImporter({ api, t, title, endpoint, file, cols, example, keyLabel, showCredentials, onDone }) {
+  const input = h('input', { type: 'file', accept: '.csv,text/csv' }), report = h('div', {}); let rows = null;
+  const tpl = h('a', { class: 'btn sm', download: `${file}-template.csv`, href: 'data:text/csv;charset=utf-8,' + encodeURIComponent(cols.join(',') + '\n' + example + '\n') }, t('imp.template'));
+  input.addEventListener('change', async () => {
+    const all = parseCsv((await input.files[0].text()).replace(/^\uFEFF/, '')); const head = (all[0] || []).map((x) => x.trim());
+    if (!cols.filter((c) => c !== 'password' && c !== 'language' && c !== 'employeeNo').every((c) => head.includes(c))) { report.replaceChildren(h('p', { class: 'bad' }, t('imp.badHeader', { cols: cols.join(', ') }))); rows = null; return; }
+    rows = all.slice(1).map((r) => Object.fromEntries(head.map((c, i) => [c, (r[i] ?? '').trim()])));
+    const res = await guard(() => api.post(endpoint, { rows, dryRun: true })); if (!res) return;
+    report.replaceChildren(res.ok ? h('p', {}, badge(t('imp.ok', { n: res.valid }), 'ok')) : h('div', {}, h('p', { class: 'bad' }, t('imp.problems', { n: res.problems.length })),
+      table([{ label: t('imp.line'), num: true, render: (r) => String(r.line) }, { label: t(keyLabel), render: (r) => h('span', { class: 'ltr' }, r.key ?? r.plate) }, { label: t('imp.error'), render: (r) => t('imp.' + r.error) }], res.problems)));
+    if (!res.ok) rows = null;
+  });
+  modal(t(title), h('div', {}, h('p', { class: 'muted' }, t('imp.help', { cols: cols.join(', ') })), tpl, h('div', { style: 'margin:.6rem 0' }, input), report),
+    [{ label: t('imp.run'), cls: 'pri', run: async () => {
+      if (!rows) return false;
+      const res = await guard(() => api.post(endpoint, { rows, dryRun: false }), t('common.saved')); if (!res || !res.ok) return false;
+      onDone?.();
+      if (showCredentials && res.credentials?.length) {
+        const csv = 'username,temporaryPassword\n' + res.credentials.map((c) => `${c.username},${c.temporaryPassword}`).join('\n') + '\n';
+        modal(t('imp.credsTitle'), h('div', {}, h('p', { class: 'bad' }, t('imp.credsWarn')), h('a', { class: 'btn pri', download: 'driver-credentials.csv', href: 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv) }, t('imp.credsDownload'))), [{ label: t('common.close') }]);
+      }
+      return true;
+    } }, { label: t('common.cancel') }]);
 }

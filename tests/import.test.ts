@@ -39,3 +39,48 @@ test('vehicle import: dry run writes nothing, any bad row blocks everything, a c
   assert.equal((await acc.call('POST', '/api/vehicles/import', { rows: good, dryRun: false })).body.ok, false, 're-importing the same file is refused (already registered)');
   assert.equal((await acc.call('POST', '/api/vehicles/import', { rows: Array.from({ length: 501 }, (_, i) => row('Z' + i)) })).body.error, 'IMPORT_TOO_LARGE');
 });
+
+test('driver import: atomic, generated temporary passwords work once and must be changed; authorizations import enables fueling', async () => {
+  const ops = await login(c, 'demo_ops'), ro = await login(c, 'demo_ro');
+  const tag = uid().slice(0, 5).toLowerCase();
+  const d = (n: string, extra: Record<string, string> = {}) => ({ username: `imp.${n}.${tag}`, fullName: 'Imported ' + n, phone: '07701234567', employeeNo: 'E-' + n, governorate: 'KRB', language: 'ar', password: '', ...extra });
+  const users = async () => Number((await c.db.query<any>('SELECT count(*)::int n FROM users')).rows[0].n);
+  const u0 = await users();
+
+  assert.equal((await ro.call('POST', '/api/drivers/import', { rows: [d('a')] })).status, 403);
+  const bad = await ops.call('POST', '/api/drivers/import', { dryRun: false, rows: [d('a'), d('a'), d('b', { phone: 'abc' }), d('c', { governorate: 'XXX' }), d('d', { language: 'xx' }), d('e', { password: 'short' }), d('f', { username: 'demo_admin' }), d('g', { username: 'a b' })] });
+  assert.deepEqual(bad.body.problems.map((p: any) => p.error).sort(), ['DUPLICATE_IN_FILE', 'GOVERNORATE_UNKNOWN', 'LANGUAGE_INVALID', 'PHONE_INVALID', 'USERNAME_INVALID', 'USERNAME_TAKEN', 'WEAK_PASSWORD'].sort());
+  assert.equal(await users(), u0, 'errors write nothing');
+
+  const rows = [d('one'), d('two', { password: 'My-Chosen-Passw0rd' })];
+  assert.equal((await ops.call('POST', '/api/drivers/import', { rows })).body.valid, 2);
+  assert.equal(await users(), u0, 'dry run writes nothing');
+  const run = await ops.call('POST', '/api/drivers/import', { rows, dryRun: false });
+  assert.equal(run.body.imported, 2, JSON.stringify(run.body));
+  assert.equal(run.body.credentials.length, 1, 'only generated passwords are returned');
+  assert.equal(await users(), u0 + 2);
+
+  // the generated password signs in, but only to change it
+  const cred = run.body.credentials[0];
+  const lg = await c.app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: cred.username, password: cred.temporaryPassword, deviceUid: 'imp-dev-' + tag + '-001', app: 'driver' } });
+  assert.equal(lg.statusCode, 200, lg.body); assert.equal(lg.json().mustChangePassword, true);
+  const stored = (await c.db.query<any>(`SELECT password_hash FROM users WHERE username=$1`, [cred.username])).rows[0].password_hash as string;
+  assert.ok(!stored.includes(cred.temporaryPassword), 'password is stored hashed');
+  assert.equal((await ops.call('POST', '/api/drivers/import', { rows: [rows[0]], dryRun: false })).body.problems[0].error, 'USERNAME_TAKEN');
+
+  // authorizations
+  const veh = c.world.vehicles.find((v) => v.gov === 'KRB')!;
+  const a = (extra: Record<string, string> = {}) => ({ driver: rows[0].username, plate: veh.plate, validFrom: '2026-01-01', validTo: '2027-12-31', ...extra });
+  const badA = await ops.call('POST', '/api/driver-authorizations/import', { dryRun: false, rows: [a({ driver: 'nobody' }), a({ plate: 'NOPE-1' }), a({ validFrom: '31/12/2026' }), a({ validTo: '2025-01-01' })] });
+  assert.deepEqual(badA.body.problems.map((p: any) => p.error), ['DRIVER_UNKNOWN', 'VEHICLE_UNKNOWN', 'DATE_INVALID', 'DATE_RANGE']);
+  const okA = await ops.call('POST', '/api/driver-authorizations/import', { rows: [a()], dryRun: false });
+  assert.equal(okA.body.imported, 1, JSON.stringify(okA.body));
+  assert.equal((await ops.call('POST', '/api/driver-authorizations/import', { rows: [a({ validFrom: '2026-06-01' })] })).body.problems[0].error, 'ALREADY_AUTHORIZED');
+  assert.equal((await ops.call('POST', '/api/driver-authorizations/import', { rows: [a(), a({ plate: veh.plate.toLowerCase(), validFrom: '2026-02-01' })] })).body.problems.map((p: any) => p.error).join(), 'ALREADY_AUTHORIZED,ALREADY_AUTHORIZED');
+
+  // the imported driver can now fuel that vehicle
+  const worker = await login(c, 'demo_krb_w1');
+  const driverId = (await c.db.query<any>(`SELECT d.id FROM drivers d JOIN users u ON u.id=d.user_id WHERE u.username=$1`, [rows[0].username])).rows[0].id;
+  const z = await worker.call('POST', '/api/fuel/authorize', { qrToken: `MRS1:${veh.qr}`, driverId, liters: '5' });
+  assert.equal(z.status, 200, JSON.stringify(z.body));
+});

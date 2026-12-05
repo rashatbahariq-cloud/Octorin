@@ -35,26 +35,31 @@ export async function setting<T = any>(t: Tx, key: string): Promise<T> {
   return r.rows[0].value;
 }
 
-export async function createUser(db: Db, ctx: Ctx, input: {
+export interface NewUserInput {
   username: string; password: string; fullName: string; roleCodes: string[]; phone?: string; email?: string; employeeNo?: string;
   governorateId?: string | null; stationId?: string | null; language?: string; isDemo?: boolean; mustChange?: boolean;
-}): Promise<string> {
+}
+
+/** Inserts a user inside an existing transaction (hash computed by the caller so the transaction stays short). */
+export async function insertUser(t: Tx, ctx: Ctx, input: NewUserInput, hash: string): Promise<string> {
+  const dup = await t.query('SELECT 1 FROM users WHERE lower(username)=lower($1)', [input.username]);
+  if (dup.rowCount) throw E(409, 'USERNAME_TAKEN');
+  const roles = await t.query<{ id: string; code: string }>('SELECT id, code FROM roles WHERE code = ANY($1)', [input.roleCodes]);
+  if (roles.rowCount !== input.roleCodes.length) throw E(400, 'UNKNOWN_ROLE');
+  const u = await t.query<{ id: string }>(
+    `INSERT INTO users (username,password_hash,full_name,phone,email,employee_no,governorate_id,station_id,preferred_language,is_demo,created_by,must_change_password)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+    [input.username, hash, input.fullName, input.phone ?? null, input.email ?? null, input.employeeNo ?? null,
+      input.governorateId ?? null, input.stationId ?? null, input.language ?? 'ar', input.isDemo ?? false, ctx.userId ?? null, input.mustChange ?? false]);
+  for (const r of roles.rows) await t.query('INSERT INTO user_roles(user_id, role_id) VALUES ($1,$2)', [u.rows[0].id, r.id]);
+  await audit(t, ctx, 'user.create', 'user', u.rows[0].id, { username: input.username, roles: input.roleCodes });
+  return u.rows[0].id;
+}
+
+export async function createUser(db: Db, ctx: Ctx, input: NewUserInput): Promise<string> {
   if (input.password.length < 10) throw E(400, 'WEAK_PASSWORD', 'Password must be at least 10 characters');
   const hash = await hashPassword(input.password);
-  return db.tx(async (t) => {
-    const dup = await t.query('SELECT 1 FROM users WHERE lower(username)=lower($1)', [input.username]);
-    if (dup.rowCount) throw E(409, 'USERNAME_TAKEN');
-    const roles = await t.query<{ id: string; code: string }>('SELECT id, code FROM roles WHERE code = ANY($1)', [input.roleCodes]);
-    if (roles.rowCount !== input.roleCodes.length) throw E(400, 'UNKNOWN_ROLE');
-    const u = await t.query<{ id: string }>(
-      `INSERT INTO users (username,password_hash,full_name,phone,email,employee_no,governorate_id,station_id,preferred_language,is_demo,created_by,must_change_password)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-      [input.username, hash, input.fullName, input.phone ?? null, input.email ?? null, input.employeeNo ?? null,
-        input.governorateId ?? null, input.stationId ?? null, input.language ?? 'ar', input.isDemo ?? false, ctx.userId ?? null, input.mustChange ?? false]);
-    for (const r of roles.rows) await t.query('INSERT INTO user_roles(user_id, role_id) VALUES ($1,$2)', [u.rows[0].id, r.id]);
-    await audit(t, ctx, 'user.create', 'user', u.rows[0].id, { username: input.username, roles: input.roleCodes });
-    return u.rows[0].id;
-  });
+  return db.tx((t) => insertUser(t, ctx, input, hash));
 }
 
 export interface LoginInput {
