@@ -28,7 +28,7 @@ npm test                          # 47 tests on PGlite
 TEST_DATABASE_URL=postgres://user@host/scratch_db npm test   # same suite on a real PostgreSQL (schema is reset: scratch DB only!)
 npm run typecheck
 # Browser tests (Playwright/Chromium; need a running dev server with MFA_ENFORCE=false and seed-demo):
-BASE_URL=http://localhost:8080 DEMO_PASSWORD=... node tests/e2e/responsive.cjs   # also fueling-flow, offline-reload, password-change, offline-permits
+BASE_URL=http://localhost:8080 DEMO_PASSWORD=... node tests/e2e/responsive.cjs   # also fueling-flow, offline-reload, offline-fill, password-change, offline-permits
 ```
 Demo users (password = `DEMO_PASSWORD`, otherwise a random one printed by `seed-demo`): `demo_admin`, `demo_exec`, `demo_ops`, `demo_fin`, `demo_acc`, `demo_audit`, `demo_ro`, `demo_krb_mgr`, `demo_krb_w1`, `demo_njf_w1`, `demo_smw_w1`, `demo_dwn_w1`, drivers `demo_driver_krb|njf|smw|dwn`.
 

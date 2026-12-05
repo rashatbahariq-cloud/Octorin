@@ -17,7 +17,7 @@
 | F8 | Separate financial and litre wallets; two contract models needing Financial-Manager approval before use | ✅ | wallet/contract flow exercised in demo seed and flow tests |
 | F9 | Append-only fuel and financial ledgers; corrections only by reversal | ✅ | `ledgers and audit log are append-only…`, `dispute…reversal entry` |
 | F10 | Tamper-evident audit log | ✅ | audit chain verified in tests, in `verify-audit`, and after a PostgreSQL restore |
-| F11 | Offline-first: signed device-bound permits, outbox, idempotent sync, conflict queue, retro-confirmation by the driver | ✅ server / 🟡 client | `offline permit is signed…`, `expired/exhausted/wrong device…`, `forged/revoked…`; permit issue/revoke UI for the operations manager (`offline permits…` test + browser); client IndexedDB/WebCrypto verified only partially in a browser |
+| F11 | Offline-first: signed device-bound permits, outbox, idempotent sync, conflict queue, retro-confirmation by the driver | ✅ server / 🟡 client | `offline permit is signed…`, `expired/exhausted/wrong device…`, `forged/revoked…`; permit issue/revoke UI for the operations manager (`offline permits…` test + browser); client PIN vault, IndexedDB outbox and auto-sync verified end-to-end in desktop Chromium (`tests/e2e/offline-fill.cjs`), not on real phones |
 | F12 | Connection lost mid-fueling: authorization expires, reservation released | ✅ | `connection cut during fueling…` |
 | F13 | OTP lockout after repeated failures with alert | ✅ | `OTP: three wrong attempts lock…` |
 | F14 | Visitor vehicles with permits | ✅ | `visitor vehicle: needs an approved permit…` (SoD, cap, rejection, fleet-plate clash) |

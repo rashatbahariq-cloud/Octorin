@@ -62,7 +62,7 @@ Reproduce: see `README.md`. The seeded data is **DEMO** data only.
 ## 4. Not tested (do not assume these work)
 - **Load / concurrency** at production scale (the design is far below PostgreSQL limits, but nothing was measured).
 - Real devices: iOS Safari, low-end Android, camera QR scanning (the `BarcodeDetector` path and manual fallback exist; scanning was not exercised).
-- The offline **client** end-to-end in a browser (PIN vault encryption, IndexedDB outbox, automatic sync on reconnect, permit refresh). Only shell caching and the server-side sync were tested.
+- The offline **client** on real phones and iOS Safari. In desktop Chromium the PIN vault, IndexedDB outbox and automatic sync on reconnect passed end-to-end (`tests/e2e/offline-fill.cjs`); permit-refresh edge cases and long offline periods were not exercised.
 - Printing quality of reports on paper / browser PDF export; large report volumes.
 - Penetration testing, and backup of `ATTACHMENT_KEY`. (`npm audit` was run: 0 known vulnerabilities; rerun it before every release and on a schedule — it only knows published advisories.)
 - User-acceptance testing with the company's staff (required by the directive and **not done**).
