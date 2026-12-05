@@ -55,3 +55,15 @@ test('a driver created by an admin must change the temporary password; demo acco
   const demo = await post('/api/auth/login', { username: 'demo_driver_krb', password: c.world.password, deviceUid: 'dev-demo-drv-x', app: 'driver' });
   assert.equal(demo.json().mustChangePassword, false);
 });
+
+test('five wrong passwords lock the account, even for the right password, and the failures are audited', async () => {
+  const admin = await login(c, 'demo_admin');
+  const username = 'lock_' + uid().slice(0, 8), pw = 'Lock-Test-Passw0rd!';
+  assert.equal((await admin.call('POST', '/api/users', { username, password: pw, fullName: 'Lock Test', roleCodes: ['read_only'] })).status, 200);
+  const attempt = (password: string) => post('/api/auth/login', { username, password, deviceUid: 'dev-' + username, app: 'staff' });
+  for (let i = 0; i < 5; i++) assert.equal((await attempt('definitely-wrong-' + i)).statusCode, 401);
+  const locked = await attempt(pw);
+  assert.equal(locked.statusCode, 423); assert.equal(locked.json().error, 'ACCOUNT_LOCKED');
+  const n = await c.db.query(`SELECT count(*)::int AS n FROM audit_logs WHERE action='auth.login_failed' AND entity_id = (SELECT id::text FROM users WHERE username=$1)`, [username]);
+  assert.equal(n.rows[0].n, 5);
+});

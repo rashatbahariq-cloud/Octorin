@@ -39,7 +39,7 @@
 | S1 | RBAC with 11 roles; permission check on every route | ✅ | `reports respect role scope…`, `self-approval…`, `unauthorized driver…` |
 | S2 | Segregation of duties (no self-approval) | ✅ | `self-approval and unauthorized approvals are blocked` |
 | S3 | MFA (TOTP) for administrative roles | 🟡 | implemented and enforced by default (`MFA_ENFORCE`); tests run with MFA off — **the enrolment path has no automated test yet** |
-| S4 | Passwords hashed (scrypt), temporary passwords must be changed at first sign-in, lockout after 5 failures, rate limiting | 🟡 | implemented; forced password change is tested (`tests/password.test.ts`, browser); OTP lockout is tested; **account lockout and the rate limiter have no dedicated test** (the limiter was loosened in tests) |
+| S4 | Passwords hashed (scrypt), temporary passwords must be changed at first sign-in, lockout after 5 failures, rate limiting | 🟡 | implemented; forced password change is tested (`tests/password.test.ts`, browser); OTP lockout is tested; account lockout is tested (`five wrong passwords lock…`); **the rate limiter has no dedicated test** (the limiter was loosened in tests) |
 | S5 | Immediate effect of disabling a user / revoking a device | ✅ | `disabled user…`, `revoked device…` |
 | S6 | Staff and driver apps are separate | ✅ | `app separation…` |
 | S7 | HTTPS, strict CSP, no secrets in code or Git | ✅ headers / 🟡 HTTPS | CSP tested; TLS is terminated at the reverse proxy (deployment) |
