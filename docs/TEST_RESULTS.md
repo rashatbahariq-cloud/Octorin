@@ -4,8 +4,8 @@ Run date: 2026-12-05/06 · Node 22 · TypeScript typecheck: **clean** (`npm run 
 
 | Suite | Engine | Result |
 |---|---|---|
-| `npm test` (45 tests, `tests/*.test.ts`) | embedded PostgreSQL (PGlite) | **45 / 45 pass** |
-| `TEST_DATABASE_URL=… npm test` (same 45 tests) | **PostgreSQL 16.15** | **45 / 45 pass** |
+| `npm test` (47 tests, `tests/*.test.ts`) | embedded PostgreSQL (PGlite) | **47 / 47 pass** |
+| `TEST_DATABASE_URL=… npm test` (same 47 tests) | **PostgreSQL 16.15** | **47 / 47 pass** |
 | Browser tests `tests/e2e/*.cjs` (Playwright/Chromium) | PGlite dev server | pass (details below) |
 | Backup / restore drill (`scripts/*.sh`) | PostgreSQL 16.15 | pass (see `BACKUP_AND_RESTORE.md`) |
 
@@ -37,7 +37,7 @@ Reproduce: see `README.md`. The seeded data is **DEMO** data only.
 | Unit | time-zone helper, dictionary parity, decimal totals via reports | 🟡 thin — most logic is tested through the API |
 | Integration / API | every scenario runs through the real Fastify pipeline (`inject`): auth, permissions, validation, error mapping, DB | ✅ |
 | Database | append-only triggers, audit chain, constraints, **full suite on PostgreSQL 16** | ✅ |
-| Authorization | role scope, SoD, app separation, disabled user, revoked device, forbidden routes, **forced password change** (staff and driver) | ✅ (account lockout tested; rate-limiter has no dedicated test) |
+| Authorization | role scope, SoD, app separation, disabled user, revoked device, forbidden routes, **forced password change** (staff and driver) | ✅ (account lockout and sign-in rate limit tested) |
 | Offline / Sync | signed permits, forgery, revocation, expiry, exhaustion, device binding, replay, two-device conflict, connection cut, **permit issue/list/revoke** | ✅ server · 🟡 client |
 | Duplicate transaction | idempotent confirm, offline replay, duplicate meter movement, duplicate photo (`DUPLICATE_EVIDENCE` was observed live) | ✅ |
 | Financial reconciliation | report totals equal the ledger exactly; clearing; price snapshot; cycle closure | 🟡 the invoice/payment three-way reconciliation has light coverage |

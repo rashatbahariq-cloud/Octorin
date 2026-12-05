@@ -25,7 +25,7 @@
 | F16 | Reconciliation system vs pump vs invoice vs payment | 🟡 | implemented (API + UI); light test coverage |
 | F17 | Alert engine (15 online rules + 19 offline/sync reasons); neutral wording | ✅ | alerts asserted in several scenario tests; every rule code has an ar/en label (checked by `i18n` tests) |
 | F18 | Disputes: driver raises, accountant decides, different manager approves | ✅ | `dispute: driver raises…` |
-| F19 | Shifts and handover | 🟡 | implemented; no dedicated test |
+| F19 | Shifts and handover | ✅ (recording only) | `shifts: one open shift per employee…`; shifts are **not enforced** for fueling (`KNOWN_RISKS.md` #15) |
 | F20 | 18 reports, printable/exportable, company header, role scope | ✅ | `there are 18 official reports…`, `report content matches the ledger…`, `reports respect role scope…` |
 | F21 | Dashboards by role, with filters | 🟡 | verified in a browser; numbers come from ledgers/wallets on the server |
 | F22 | Language: driver ar/en/fr/es/ru/zh with a one-tap button; staff ar/en only | ✅ | `language…`, `i18n` suite; switching verified in a browser for all six |
@@ -39,7 +39,7 @@
 | S1 | RBAC with 11 roles; permission check on every route | ✅ | `reports respect role scope…`, `self-approval…`, `unauthorized driver…` |
 | S2 | Segregation of duties (no self-approval) | ✅ | `self-approval and unauthorized approvals are blocked` |
 | S3 | MFA (TOTP) for administrative roles | 🟡 | implemented and enforced by default (`MFA_ENFORCE`); the default test app runs with MFA off, but `tests/mfa.test.ts` boots a second app with MFA enforced and covers forced enrolment, wrong/missing/valid codes and audit entries |
-| S4 | Passwords hashed (scrypt), temporary passwords must be changed at first sign-in, lockout after 5 failures, rate limiting | 🟡 | implemented; forced password change is tested (`tests/password.test.ts`, browser); OTP lockout is tested; account lockout is tested (`five wrong passwords lock…`); **the rate limiter has no dedicated test** (the limiter was loosened in tests) |
+| S4 | Passwords hashed (scrypt), temporary passwords must be changed at first sign-in, lockout after 5 failures, rate limiting | ✅ | implemented; forced password change is tested (`tests/password.test.ts`, browser); OTP lockout is tested; account lockout is tested (`five wrong passwords lock…`); sign-in rate limit tested (`sign-in rate limit…`); the general API limiter is in-process only (`KNOWN_RISKS.md` #14) |
 | S5 | Immediate effect of disabling a user / revoking a device | ✅ | `disabled user…`, `revoked device…` |
 | S6 | Staff and driver apps are separate | ✅ | `app separation…` |
 | S7 | HTTPS, strict CSP, no secrets in code or Git | ✅ headers / 🟡 HTTPS | CSP tested; TLS is terminated at the reverse proxy (deployment) |
