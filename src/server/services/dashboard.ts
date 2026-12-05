@@ -1,13 +1,13 @@
 import type { Db } from '../db.ts';
-import type { Config } from '../config.ts';
+import { dayIn, type Config } from '../config.ts';
 import { can, type AuthUser } from './auth.ts';
 import { scopeOf } from './master.ts';
 
 /** Dashboard figures. All numbers come from ledgers/wallets (never recomputed in the browser) and respect the caller's scope. */
 export async function dashboard(db: Db, cfg: Config, u: AuthUser, q: { from?: string; to?: string; stationId?: string; governorateId?: string; fuelTypeId?: string }) {
   const sc = scopeOf(u);
-  const to = q.to ?? new Date().toISOString().slice(0, 10);
-  const from = q.from ?? new Date(Date.now() - 13 * 864e5).toISOString().slice(0, 10);
+  const to = q.to ?? dayIn(cfg.timezone);
+  const from = q.from ?? dayIn(cfg.timezone, -13);
   const a = [from, to, sc.global, sc.governorateId, sc.stationId, q.stationId ?? null, q.governorateId ?? null, q.fuelTypeId ?? null, cfg.timezone];
   const W = `l.entry_type IN ('dispense','reversal','correction')
     AND l.occurred_at >= ($1::date)::timestamp AT TIME ZONE $9 AND l.occurred_at < (($2::date)+1)::timestamp AT TIME ZONE $9

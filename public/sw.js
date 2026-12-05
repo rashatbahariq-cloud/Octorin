@@ -1,7 +1,8 @@
 // Service worker: app-shell caching so the station console loads with no connection. API calls are NEVER cached or answered offline:
 // authoritative data (balances, permits, approvals) must come from the server, and offline operations are queued by the app in IndexedDB.
-const V = 'mrs-shell-v1';
-const SHELL = ['/', '/driver/', '/css/app.css', '/js/staff.js', '/js/driver.js', '/assets/brand/logo-placeholder.svg'];
+const V = 'mrs-shell-v2';
+// Every front-end module is precached so no screen (including offline work) depends on having been visited online. tests/static.test.ts keeps this list complete.
+const SHELL = ['/', '/driver/', '/assets/brand/logo-placeholder.svg', '/css/app.css', '/driver/manifest.webmanifest', '/js/driver.js', '/js/lang/driver.js', '/js/lang/staff.js', '/js/lib/api.js', '/js/lib/i18n.js', '/js/lib/idb.js', '/js/lib/offline.js', '/js/lib/scan.js', '/js/lib/sig.js', '/js/lib/ui.js', '/js/lib/vault.js', '/js/staff.js', '/js/views/admin.js', '/js/views/control.js', '/js/views/dashboard.js', '/js/views/finance.js', '/js/views/master.js', '/js/views/offlineui.js', '/js/views/reports.js', '/js/views/station.js', '/js/views/transactions.js', '/manifest.webmanifest'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

@@ -150,18 +150,18 @@ export async function recordPayment(db: Db, u: AuthUser, i: { stationId: string;
  * Independent three-way match: system ledger vs pump meters vs invoices. Paid amounts are tracked on their own:
  * liters leaving a wallet is NOT evidence of payment, and a payment is NOT evidence that quantities match.
  */
-export async function reconcile(db: Db, u: AuthUser, i: { stationId: string; fuelTypeId: string; periodStart: string; periodEnd: string; invoicedLiters?: string; invoicedValue?: string; notes?: string }) {
+export async function reconcile(db: Db, u: AuthUser, i: { stationId: string; fuelTypeId: string; periodStart: string; periodEnd: string; invoicedLiters?: string; invoicedValue?: string; notes?: string }, tz: string) {
   return db.tx(async (t) => {
     const from = i.periodStart, to = i.periodEnd;
     const sys = (await t.query<any>(
       `SELECT COALESCE(SUM(liters),0) liters, COALESCE(SUM(value),0) value,
               COALESCE(SUM(liters) FILTER (WHERE entry_type='dispense'),0) gross
-       FROM fuel_ledger WHERE station_id=$1 AND fuel_type_id=$2 AND occurred_at >= $3::date AND occurred_at < ($4::date + 1)`, [i.stationId, i.fuelTypeId, from, to])).rows[0];
+       FROM fuel_ledger WHERE station_id=$1 AND fuel_type_id=$2 AND occurred_at >= ($3::date)::timestamp AT TIME ZONE $5 AND occurred_at < ($4::date + 1)::timestamp AT TIME ZONE $5`, [i.stationId, i.fuelTypeId, from, to, tz])).rows[0];
     const pump = (await t.query<any>(
       `SELECT COALESCE(SUM(r.reading_after - r.reading_before),0) liters FROM pump_readings r JOIN pumps p ON p.id=r.pump_id
-       WHERE p.station_id=$1 AND p.fuel_type_id=$2 AND r.recorded_at >= $3::date AND r.recorded_at < ($4::date + 1)`, [i.stationId, i.fuelTypeId, from, to])).rows[0];
+       WHERE p.station_id=$1 AND p.fuel_type_id=$2 AND r.recorded_at >= ($3::date)::timestamp AT TIME ZONE $5 AND r.recorded_at < ($4::date + 1)::timestamp AT TIME ZONE $5`, [i.stationId, i.fuelTypeId, from, to, tz])).rows[0];
     const paid = (await t.query<any>(
-      `SELECT COALESCE(-SUM(amount),0) v FROM financial_ledger WHERE kind='payment' AND station_id=$1 AND fuel_type_id=$2 AND created_at >= $3::date AND created_at < ($4::date + 1)`, [i.stationId, i.fuelTypeId, from, to])).rows[0];
+      `SELECT COALESCE(-SUM(amount),0) v FROM financial_ledger WHERE kind='payment' AND station_id=$1 AND fuel_type_id=$2 AND created_at >= ($3::date)::timestamp AT TIME ZONE $5 AND created_at < ($4::date + 1)::timestamp AT TIME ZONE $5`, [i.stationId, i.fuelTypeId, from, to, tz])).rows[0];
     const dPump = Math.round((num(sys.gross) - num(pump.liters)) * 1000) / 1000;
     const dInvL = i.invoicedLiters != null ? Math.round((num(sys.liters) - num(i.invoicedLiters)) * 1000) / 1000 : null;
     const dInvV = i.invoicedValue != null ? Math.round((num(sys.value) - num(i.invoicedValue)) * 1000) / 1000 : null;
@@ -192,12 +192,12 @@ export async function approveReconciliation(db: Db, u: AuthUser, id: string) {
 
 // ───────────────────────────── Operational cycles ─────────────────────────────
 
-export async function openCycle(db: Db, u: AuthUser, startDate?: string) {
+export async function openCycle(db: Db, u: AuthUser, startDate: string | undefined, tz: string) {
   return db.tx(async (t) => {
     if (await t.query(`SELECT 1 FROM operational_cycles WHERE status IN ('open','closing')`).then((r) => r.rowCount))
       throw E(409, 'CYCLE_ALREADY_ACTIVE', 'Close the current cycle first');
     const last = (await t.query<any>('SELECT COALESCE(MAX(cycle_no),0) n FROM operational_cycles')).rows[0].n;
-    const c = (await t.query<any>(`INSERT INTO operational_cycles (cycle_no, start_date, opened_by) VALUES ($1, COALESCE($2::date, current_date), $3) RETURNING *`, [last + 1, startDate ?? null, u.id])).rows[0];
+    const c = (await t.query<any>(`INSERT INTO operational_cycles (cycle_no, start_date, opened_by) VALUES ($1, COALESCE($2::date, (now() AT TIME ZONE $4)::date), $3) RETURNING *`, [last + 1, startDate ?? null, u.id, tz])).rows[0];
     await audit(t, ctxOf(u), 'cycle.open', 'cycle', c.id, { cycle_no: c.cycle_no });
     return c;
   });
@@ -275,7 +275,7 @@ export async function closeCycle(db: Db, u: AuthUser, cycleId: string) {
 
 // ───────────────────────────── Inter-governorate clearing ─────────────────────────────
 
-export async function clearingReport(t: Tx, from: string, to: string) {
+export async function clearingReport(t: Tx, from: string, to: string, tz: string) {
   return (await t.query<any>(
     `SELECT vt.vehicle_home_governorate_id AS debtor_id, gd.name_ar debtor_ar, gd.name_en debtor_en,
             l.governorate_id AS creditor_id, gc.name_ar creditor_ar, gc.name_en creditor_en,
@@ -283,13 +283,13 @@ export async function clearingReport(t: Tx, from: string, to: string) {
      FROM fuel_ledger l JOIN fuel_transactions vt ON vt.id=l.transaction_id
        JOIN governorates gd ON gd.id=vt.vehicle_home_governorate_id JOIN governorates gc ON gc.id=l.governorate_id JOIN fuel_types f ON f.id=l.fuel_type_id
      WHERE vt.vehicle_home_governorate_id IS NOT NULL AND vt.vehicle_home_governorate_id <> l.governorate_id
-       AND l.occurred_at >= $1::date AND l.occurred_at < ($2::date + 1)
-     GROUP BY 1,2,3,4,5,6,7,8,9 HAVING SUM(l.liters) <> 0 ORDER BY 2,5`, [from, to])).rows;
+       AND l.occurred_at >= ($1::date)::timestamp AT TIME ZONE $3 AND l.occurred_at < ($2::date + 1)::timestamp AT TIME ZONE $3
+     GROUP BY 1,2,3,4,5,6,7,8,9 HAVING SUM(l.liters) <> 0 ORDER BY 2,5`, [from, to, tz])).rows;
 }
 
-export async function createSettlements(db: Db, u: AuthUser, from: string, to: string) {
+export async function createSettlements(db: Db, u: AuthUser, from: string, to: string, tz: string) {
   return db.tx(async (t) => {
-    const rows = await clearingReport(t, from, to);
+    const rows = await clearingReport(t, from, to, tz);
     const made: any[] = [];
     for (const r of rows) {
       const cycle = (await t.query<any>('SELECT id FROM operational_cycles ORDER BY cycle_no DESC LIMIT 1')).rows[0];

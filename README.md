@@ -1,2 +1,49 @@
-# Octorin
-git init &amp;&amp; git add -A &amp;&amp; git commit -m "OCTORIN"  git branch -M main git remote add origin https://github.com/&lt;اسمك>/octorin.git git push -u origin main
+# نظام إدارة ومراقبة الوقود المؤسسي — المرساة الذهبية للتجارة العامة – UN
+# Enterprise Fuel Management & Control System — Al Marsaa Al Thahabia General Trading – UN
+
+نظام ويب (PWA) يعمل بدون اتصال لإدارة وقود ~200 مركبة في أربع محافظات (كربلاء، النجف، السماوة، الديوانية) عبر أربع محطات، بنوعين منفصلين من الوقود (بنزين محسّن، كاز/ديزل).
+A web PWA (offline-capable) for the fuel of ~200 vehicles across four governorates and four stations, with two strictly separated fuel types.
+
+> **Status / الحالة:** working system with real business logic, automated tests (32 passing on both embedded PGlite and PostgreSQL 16) and a browser-verified fueling flow. It is **not yet production-ready**: see [`docs/KNOWN_RISKS.md`](docs/KNOWN_RISKS.md) and [`docs/PENDING_DECISIONS.md`](docs/PENDING_DECISIONS.md) first. All seeded data is **DEMO** data.
+
+## What it does
+- Two-phase fueling: pre-authorization + reservation → actual quantity, pump before/after, odometer, live pump photo, OTP to the driver, server verification, immutable ledger posting. A QR code alone never authorizes fueling.
+- Separate **financial** and **litre** wallets per station and fuel type; two contract models (amount / fixed litres) that need Financial-Manager approval before use.
+- Prices with validity windows, maker-checker approval and a per-transaction snapshot (past transactions never change).
+- Append-only fuel and financial ledgers and a SHA-256 hash-chained audit log (database triggers forbid UPDATE/DELETE; corrections are reversals).
+- Offline-first: ECDSA-signed, device-bound offline permits; IndexedDB outbox; idempotent sync; conflicts go to a review queue instead of being silently merged.
+- Inter-governorate clearing, visitor vehicles with permits, operational cycles that cannot close without a documented disposition of leftovers, reconciliation (system vs pump vs invoice vs payment), alert engine (signals, never accusations), disputes.
+- RBAC with 11 roles, segregation of duties, MFA (TOTP) for administrative roles, device revocation, lockout, rate limiting.
+- 18 printable/exportable reports (JSON / CSV / A4 HTML-for-print) with the company header.
+- Driver UI in the six UN languages (ar, en, fr, es, ru, zh) with an always-visible language button; staff UI in Arabic and English only. RTL/LTR, light/dark.
+
+## Quick start (development / evaluation)
+Requires Node 22+. No external database is needed: without `DATABASE_URL` the app uses an embedded PostgreSQL (PGlite) under `./data` — **evaluation only**.
+
+```bash
+npm install
+npm run cli -- seed-demo          # DEMO data; prints the demo usernames. Set DEMO_PASSWORD to choose the password.
+MFA_ENFORCE=false npm start       # http://localhost:8080   (driver app: /driver/)
+npm test                          # 32 tests on PGlite
+TEST_DATABASE_URL=postgres://user@host/scratch_db npm test   # same suite on a real PostgreSQL (schema is reset: scratch DB only!)
+npm run typecheck
+```
+Demo users (password = `DEMO_PASSWORD`, otherwise a random one printed by `seed-demo`): `demo_admin`, `demo_exec`, `demo_ops`, `demo_fin`, `demo_acc`, `demo_audit`, `demo_ro`, `demo_krb_mgr`, `demo_krb_w1`, `demo_njf_w1`, `demo_smw_w1`, `demo_dwn_w1`, drivers `demo_driver_krb|njf|smw|dwn`.
+
+Production: see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+## Documents
+| Document | Purpose |
+|---|---|
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, security model, key design decisions |
+| [`docs/SRS.md`](docs/SRS.md) | Requirements with traceability to tests |
+| [`docs/ERD.md`](docs/ERD.md) | Entity-relationship diagram and data-integrity rules |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Environment, secrets, HTTPS, reverse proxy, systemd |
+| [`docs/BACKUP_AND_RESTORE.md`](docs/BACKUP_AND_RESTORE.md) | Backup, retention, restore drill |
+| [`docs/TEST_RESULTS.md`](docs/TEST_RESULTS.md) | What was tested, how, and the results |
+| [`docs/ADMIN_GUIDE.md`](docs/ADMIN_GUIDE.md) · [`USER_GUIDE.md`](docs/USER_GUIDE.md) · [`STATION_GUIDE.md`](docs/STATION_GUIDE.md) · [`DRIVER_GUIDE.md`](docs/DRIVER_GUIDE.md) · [`OFFLINE_SYNC.md`](docs/OFFLINE_SYNC.md) | Guides (Arabic) |
+| [`docs/PENDING_DECISIONS.md`](docs/PENDING_DECISIONS.md) | Decisions the company must make; nothing here was assumed |
+| [`docs/KNOWN_RISKS.md`](docs/KNOWN_RISKS.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md) | Honest limitations and next steps |
+
+## Brand notes
+The logo is a **replaceable placeholder** (`public/assets/brand/logo-placeholder.svg`) — replace the file with the company's official logo. No United Nations emblem is used and the system does not imply UN ownership; "UN" is part of the company name as supplied and is left unchanged.

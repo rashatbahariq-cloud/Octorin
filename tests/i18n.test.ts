@@ -42,3 +42,28 @@ test('every static t("key") used by the driver app exists in the driver dictiona
   const missing = [...src.matchAll(/\bt\(\s*['"]([A-Za-z0-9_.]+)['"]/g)].map((m) => m[1]).filter((k) => !(k in dict));
   assert.deepEqual(missing, []);
 });
+
+test('every alert rule / sync-conflict reason the server can raise has an ar+en label', async () => {
+  const { dict } = await import(join(root, 'lang/staff.js'));
+  const srcDir = new URL('../src/server/', import.meta.url).pathname;
+  const codes = new Set<string>();
+  for (const f of walkTs(srcDir)) {
+    const src = readFileSync(f, 'utf8');
+    for (const m of src.matchAll(/rule: *'([A-Z_]{4,})'/g)) codes.add(m[1]);
+    if (f.endsWith('offline.ts')) for (const m of src.matchAll(/conflict\('([A-Z_]{4,})'/g)) codes.add('OFFLINE_' + m[1]);
+  }
+  codes.delete('OFFLINE_');
+  assert.ok(codes.size >= 25, `expected to discover the rule codes, found ${codes.size}`);
+  const missing = [...codes].filter((c) => !(`rule.${c}` in dict));
+  assert.deepEqual(missing, []);
+});
+function walkTs(d: string): string[] { return readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walkTs(p) : p.endsWith('.ts') ? [p] : []; }); }
+
+test('every server error code has a staff ar+en message', async () => {
+  const { dict } = await import(join(root, 'lang/staff.js'));
+  const srcDir = new URL('../src/server/', import.meta.url).pathname;
+  const codes = new Set<string>();
+  for (const f of walkTs(srcDir)) for (const m of readFileSync(f, 'utf8').matchAll(/\bE\(\d{3}, *'([A-Z_]+)'/g)) codes.add(m[1]);
+  assert.ok(codes.size >= 60, `expected to discover error codes, found ${codes.size}`);
+  assert.deepEqual([...codes].filter((c) => !(`err.${c}` in dict)), []);
+});

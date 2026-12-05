@@ -1,6 +1,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { setup, type Ctx } from './helpers.ts';
 
 let c: Ctx;
@@ -38,4 +39,12 @@ test('/api responses are never cached by the service worker', () => {
 test('placeholder logo is generic (no UN emblem / real brand claimed)', () => {
   const svg = readFileSync('public/assets/brand/logo-placeholder.svg', 'utf8');
   assert.match(svg, /placeholder/i);
+});
+
+test('service worker precaches every front-end module (offline screens must not depend on prior visits)', () => {
+  const sw = readFileSync('public/sw.js', 'utf8');
+  const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
+  const files = walk('public').map((p) => p.slice('public'.length)).filter((p) => /\.(js|css|svg|webmanifest)$/.test(p) && p !== '/sw.js');
+  const missing = files.filter((f) => !sw.includes(`'${f}'`));
+  assert.deepEqual(missing, []);
 });

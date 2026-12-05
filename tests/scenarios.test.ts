@@ -1,3 +1,4 @@
+import { dayIn } from '../src/server/config.ts';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, login, sha, uid, type Ctx } from './helpers.ts';
@@ -100,7 +101,7 @@ test('out-of-governorate fill produces an info alert and appears in clearing', a
   assert.equal(ver.status, 200, JSON.stringify(ver.body));
   assert.equal((await q(`SELECT 1 FROM alerts WHERE transaction_id=$1 AND rule_code='OUT_OF_GOVERNORATE'`, [txId])).length, 1);
   const fin = await login(c, 'demo_fin');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayIn(c.cfg.timezone);
   const cl = await fin.call('GET', `/api/clearing?from=${today}&to=${today}`);
   assert.equal(cl.status, 200, JSON.stringify(cl.body));
   const rows = Array.isArray(cl.body) ? cl.body : cl.body.rows ?? [];
@@ -128,7 +129,7 @@ test('price change never alters past transactions (price snapshot)', async () =>
 
 test('self-approval and unauthorized approvals are blocked', async () => {
   const acc = await login(c, 'demo_acc');
-  const f = await acc.call('POST', '/api/funding', { funder: 'DEMO', stationId: c.world.stations['ST-KRB'], fuelTypeId: c.world.fuel.gasoline, amount: '1000', fundedAt: new Date().toISOString().slice(0, 10) });
+  const f = await acc.call('POST', '/api/funding', { funder: 'DEMO', stationId: c.world.stations['ST-KRB'], fuelTypeId: c.world.fuel.gasoline, amount: '1000', fundedAt: dayIn(c.cfg.timezone) });
   assert.equal(f.status, 200, JSON.stringify(f.body));
   const self = await acc.call('POST', `/api/funding/${f.body.id}/decision`, { approve: true });
   assert.equal(self.status, 403);

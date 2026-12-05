@@ -40,3 +40,9 @@ export function loadConfig(over: Partial<Config> = {}): Config {
     ...over,
   };
 }
+
+/** Calendar date (YYYY-MM-DD) of an instant in the business time zone. Day boundaries in every query use this zone, so "today" must too
+ *  (computing it in UTC hides the first hours of each local day: e.g. 00:00–03:00 in Baghdad). */
+export function dayIn(timezone: string, offsetDays = 0, now = Date.now()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now + offsetDays * 864e5));
+}

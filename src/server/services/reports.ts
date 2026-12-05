@@ -1,5 +1,5 @@
 import type { Db } from '../db.ts';
-import type { Config } from '../config.ts';
+import { dayIn, type Config } from '../config.ts';
 import { audit } from '../audit.ts';
 import { E } from '../errors.ts';
 import { can, type AuthUser } from './auth.ts';
@@ -174,9 +174,8 @@ export async function runReport(db: Db, cfg: Config, u: AuthUser, code: string, 
   const def = DEFS.find((d) => d.code === code);
   if (!def) throw E(404, 'UNKNOWN_REPORT');
   if (!can(u, def.perm)) throw E(403, 'FORBIDDEN', `Missing permission ${def.perm}`);
-  const today = new Date().toISOString().slice(0, 10);
-  const to = p.to ?? today;
-  const from = p.from ?? new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const to = p.to ?? dayIn(cfg.timezone);
+  const from = p.from ?? dayIn(cfg.timezone, -30);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw E(400, 'VALIDATION', 'Invalid date range');
   for (const k of ['stationId', 'governorateId', 'vehicleId', 'driverId', 'fuelTypeId'] as const) {
     const v = (p as any)[k]; if (v && !/^[0-9a-f-]{36}$/i.test(v)) throw E(400, 'VALIDATION', `${k} must be a UUID`);

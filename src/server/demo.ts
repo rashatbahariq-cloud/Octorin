@@ -3,7 +3,7 @@
  * The same builder is used by the automated tests so they exercise the real approval path (maker-checker, MFA bypass only via config).
  */
 import type { Db } from './db.ts';
-import { loadConfig, type Config } from './config.ts';
+import { dayIn, loadConfig, type Config } from './config.ts';
 import { randomToken } from './crypto.ts';
 import * as auth from './services/auth.ts';
 import * as fin from './services/finance.ts';
@@ -95,9 +95,9 @@ export async function seedDemo(db: Db, opts: { password?: string; cfg?: Partial<
     const w = await q1('SELECT id FROM station_wallets WHERE station_id=$1 AND fuel_type_id=$2', [stations[sc], fid]);
     await fin.decideContract(db, fm, w.id, true);
   }
-  await fin.openCycle(db, ops);
+  await fin.openCycle(db, ops, undefined, cfg.timezone);
   for (const sc of Object.keys(stations)) for (const fid of [fuel.gasoline, fuel.diesel]) {
-    const f = await fin.createFunding(db, acc, { funder: 'DEMO Funder', stationId: stations[sc], fuelTypeId: fid, amount: '5000000', fundedAt: new Date().toISOString().slice(0, 10) });
+    const f = await fin.createFunding(db, acc, { funder: 'DEMO Funder', stationId: stations[sc], fuelTypeId: fid, amount: '5000000', fundedAt: dayIn(cfg.timezone) });
     await fin.decideFunding(db, fm, f.id, true);
   }
 

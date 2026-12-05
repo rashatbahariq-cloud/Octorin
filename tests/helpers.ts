@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pgliteDb, type Db } from '../src/server/db.ts';
+import { pgDb, pgliteDb, type Db } from '../src/server/db.ts';
 import { migrate } from '../src/server/migrate.ts';
 import { buildApp } from '../src/server/app.ts';
 import { seedDemo, type DemoWorld } from '../src/server/demo.ts';
@@ -14,7 +14,10 @@ export interface Ctx { db: Db; world: DemoWorld; app: Awaited<ReturnType<typeof 
 
 export async function setup(): Promise<Ctx> {
   const dataDir = mkdtempSync(join(tmpdir(), 'fuel-test-'));
-  const db = await pgliteDb();
+  // Default: embedded PGlite. With TEST_DATABASE_URL the same suite runs against a real PostgreSQL (schema is reset first — use a scratch database only).
+  const url = process.env.TEST_DATABASE_URL;
+  const db = url ? pgDb(url) : await pgliteDb();
+  if (url) await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
   const { app, cfg, signer } = await buildApp(db, { dataDir, enforceMfa: false });
   const world = await seedDemo(db, { password: 'Demo-Passw0rd!x', cfg: { dataDir, enforceMfa: false } });
