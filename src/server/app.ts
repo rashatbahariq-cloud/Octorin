@@ -97,7 +97,7 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
   // ───────────── public ─────────────
   app.get('/api/health', async () => ({ ok: true, time: new Date().toISOString() }));
   app.get('/api/public/config', async () => {
-    const r = await db.query<any>(`SELECT key, value FROM system_settings WHERE key IN ('company_name_ar','company_name_en','currency','numerals')`);
+    const r = await db.query<any>(`SELECT key, value FROM system_settings WHERE key IN ('company_name_ar','company_name_en','currency','numerals','company_email')`);
     return Object.fromEntries(r.rows.map((x) => [x.key, x.value]));
   });
   app.get('/api/offline/public-key', async () => ({ alg: 'ES256', jwk: signer.publicJwk() }));
@@ -333,7 +333,7 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
     const lang = q.lang === 'en' ? 'en' : 'ar';
     const res = q.issue === '1' ? await rep.issueReport(db, cfg, u, code, p) : await rep.runReport(db, cfg, u, code, p);
     if (q.format === 'csv') return { __raw: rep.toCsv(res, lang), type: 'text/csv; charset=utf-8', name: `${code}.csv` };
-    if (q.format === 'html') return { __raw: rep.toHtml(res, lang, u.fullName, (res as any).reportNo), type: 'text/html; charset=utf-8' };
+    if (q.format === 'html') return { __raw: rep.toHtml(res, lang, u.fullName, (res as any).reportNo, String((await db.query<any>(`SELECT value FROM system_settings WHERE key='company_email'`)).rows[0]?.value ?? '')), type: 'text/html; charset=utf-8' };
     return res;
   });
   route('GET', '/api/audit', 'audit.view', async (r) => (await db.query<any>(`SELECT id, ts, actor_roles, action, entity, entity_id, ip, device_uid, data FROM audit_logs ORDER BY id DESC LIMIT $1`, [Math.min(Number(qs(r).limit ?? 200), 1000)])).rows);

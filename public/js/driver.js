@@ -1,6 +1,6 @@
 import { makeApi, session, saveSession, deviceUid } from './lib/api.js';
 import { init, t, setLang, getLang, stored, num, dt } from './lib/i18n.js';
-import { h, toast, errMsg, modal, sBadge } from './lib/ui.js';
+import { h, toast, errMsg, modal, sBadge, brandHero } from './lib/ui.js';
 import { dict, LANGS } from './lang/driver.js';
 
 const APP = 'driver';
@@ -63,7 +63,7 @@ function loginView() {
       toast(({ INVALID_CREDENTIALS: t('login.wrong'), ACCOUNT_LOCKED: t('login.locked'), WRONG_APP: t('login.wrongapp') })[err.code] || errMsg(err) || t('err.generic'), 'bad');
     }
   };
-  return h('div', { class: 'login' }, h('form', { class: 'card', onsubmit: go }, h('h1', {}, t('login.title')),
+  return h('div', { class: 'login' }, brandHero(), h('form', { class: 'card', onsubmit: go }, h('h1', {}, t('login.title')),
     h('div', { class: 'fld' }, h('label', {}, t('login.user')), u), h('div', { class: 'fld' }, h('label', {}, t('login.pass')), p),
     h('button', { class: 'btn pri', style: 'width:100%' }, t('login.submit'))));
 }

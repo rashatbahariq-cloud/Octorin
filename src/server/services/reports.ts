@@ -216,7 +216,7 @@ export function toCsv(res: ReportResult, lang: 'ar' | 'en'): string {
 }
 
 /** Printable A4 HTML with the company header. The logo is the company's own file (public/assets/brand/logo.png). */
-export function toHtml(res: ReportResult, lang: 'ar' | 'en', who: string, reportNo?: string): string {
+export function toHtml(res: ReportResult, lang: 'ar' | 'en', who: string, reportNo?: string, contact = ''): string {
   const rtl = lang === 'ar';
   const title = rtl ? res.titleAr : res.titleEn;
   const th = res.columns.map((c) => `<th class="${c.num ? 'n' : ''}">${esc(rtl ? c.ar : c.en)}</th>`).join('');
@@ -241,6 +241,6 @@ td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}tr:nth-child(even) td
 ${rtl ? 'الفترة' : 'Period'}: ${esc(res.params.from)} → ${esc(res.params.to)}<br>${rtl ? 'أُعد بواسطة' : 'Prepared by'}: ${esc(who)}<br>${esc(res.generatedAt)}<br>${esc(res.scopeNote)}</div></div>
 <table><thead><tr>${th}</tr></thead><tbody>${tr}${tot}</tbody></table>
 <div class="sig"><div>${rtl ? 'أعدّه' : 'Prepared by'}</div><div>${rtl ? 'راجعه (المحاسب)' : 'Reviewed (Accountant)'}</div><div>${rtl ? 'اعتمده (الإدارة)' : 'Approved (Management)'}</div></div>
-<div class="foot">${rtl ? 'مولّد من دفاتر الوقود والمالية غير القابلة للتعديل. ' : 'Generated from the append-only fuel and financial ledgers. '}${res.rows.length} ${rtl ? 'سجل' : 'rows'}.</div>
+<div class="foot">${rtl ? 'مولّد من دفاتر الوقود والمالية غير القابلة للتعديل. ' : 'Generated from the append-only fuel and financial ledgers. '}${res.rows.length} ${rtl ? 'سجل' : 'rows'}.${contact ? ` · ${esc(contact)}` : ''}</div>
 </body></html>`;
 }

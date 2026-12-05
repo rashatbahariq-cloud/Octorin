@@ -58,3 +58,18 @@ export async function openAttachment(id) {
   if (!r.ok) return toast(errMsg({ message: 'Attachment unavailable' }), 'bad');
   window.open(URL.createObjectURL(await r.blob()), '_blank');
 }
+
+/** Branded sign-in header: company logo, bilingual name, gold rule, and (after load) the official contact e-mail. Shared by the staff and driver apps. */
+export function brandHero() {
+  const mail = h('a', { class: 'hero-mail ltr', href: '#' });
+  mail.hidden = true;
+  fetch('/api/public/config').then((r) => r.json()).then((c) => {
+    if (c.company_email) { mail.textContent = '✉ ' + c.company_email; mail.href = 'mailto:' + c.company_email; mail.hidden = false; }
+  }).catch(() => {});
+  return h('div', { class: 'hero' },
+    h('div', { class: 'hero-logo' }, h('img', { src: '/assets/brand/logo.png', alt: '' })),
+    h('div', { class: 'hero-name', dir: 'rtl' }, 'المرساة الذهبية للتجارة العامة – UN'),
+    h('div', { class: 'hero-name-en ltr' }, 'Al Marsaa Al Thahabia General Trading – UN'),
+    h('div', { class: 'hero-rule' }, h('i', {})),
+    mail);
+}

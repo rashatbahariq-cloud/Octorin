@@ -1,6 +1,6 @@
 import { makeApi, session, saveSession, deviceUid } from './lib/api.js';
 import { init, t, setLang, getLang, stored } from './lib/i18n.js';
-import { h, toast, errMsg, modal } from './lib/ui.js';
+import { h, toast, errMsg, modal, brandHero } from './lib/ui.js';
 import { dict } from './lang/staff.js';
 import * as sync from './lib/offline.js';
 
@@ -107,8 +107,8 @@ function loginView() {
     }
   };
   return h('div', { class: 'login' }, h('div', { class: 'row', style: 'justify-content:end;margin-bottom:.5rem' }, h('select', { style: 'width:auto', onchange: (e) => { setLang(e.target.value); boot(); } }, [['ar', 'العربية'], ['en', 'English']].map(([v, l]) => h('option', { value: v, selected: v === getLang() }, l)))),
+    brandHero(),
     h('form', { class: 'card', onsubmit: submit },
-      h('div', { class: 'brand' }, h('img', { src: '/assets/brand/logo.png', alt: '' }), h('div', {}, h('b', {}, 'المرساة الذهبية للتجارة العامة – UN'), h('small', { class: 'muted' }, 'Al Marsaa Al Thahabia General Trading – UN'))),
       h('h1', {}, t('login.title')), h('div', { class: 'fld' }, h('label', {}, t('login.user')), u), h('div', { class: 'fld' }, h('label', {}, t('login.pass')), p), cWrap,
       h('button', { class: 'btn pri', style: 'width:100%' }, t('login.submit'))));
 }

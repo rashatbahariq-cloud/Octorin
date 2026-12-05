@@ -50,3 +50,16 @@ test('require_open_shift: off by default; when an admin turns it on, fueling nee
 
   assert.equal((await admin.call('PUT', '/api/settings/require_open_shift', { value: false })).status, 200);
 });
+
+test('company contact e-mail: public on the sign-in screen config, shown in the report footer, editable by an admin', async () => {
+  const admin = await login(c, 'demo_admin');
+  const cfg = (await c.app.inject({ method: 'GET', url: '/api/public/config' })).json();
+  assert.equal(cfg.company_email, 'almarsaa3@gmail.com');
+  assert.equal('app_secret' in cfg, false, 'only whitelisted settings are public');
+  const html = await admin.call('GET', '/api/reports/station_statement?format=html&lang=en');
+  assert.match(String(html.raw), /almarsaa3@gmail\.com/);
+  assert.match(String(html.raw), /\/assets\/brand\/logo\.png/);
+  assert.equal((await admin.call('PUT', '/api/settings/company_email', { value: 'ops@example.test' })).status, 200);
+  assert.equal((await c.app.inject({ method: 'GET', url: '/api/public/config' })).json().company_email, 'ops@example.test');
+  assert.equal((await admin.call('PUT', '/api/settings/company_email', { value: 'almarsaa3@gmail.com' })).status, 200);
+});
