@@ -267,3 +267,35 @@ export async function confirmHandover(db: Db, u: AuthUser, shiftId: string) {
     return { ok: true };
   });
 }
+
+// ───────────── Role permission matrix (admin-controlled) ─────────────
+const LOCKED_ROLES = ['super_admin', 'driver'];
+
+export async function getRoleMatrix(db: Db) {
+  const roles = (await db.query<any>('SELECT id, code, name_ar, name_en, app, requires_mfa FROM roles ORDER BY code')).rows;
+  const perms = (await db.query<any>('SELECT code, description FROM permissions ORDER BY code')).rows;
+  const grants = (await db.query<any>('SELECT r.code role, rp.permission FROM role_permissions rp JOIN roles r ON r.id=rp.role_id')).rows;
+  return {
+    permissions: perms,
+    roles: roles.map((r: any) => ({ code: r.code, name_ar: r.name_ar, name_en: r.name_en, app: r.app, locked: LOCKED_ROLES.includes(r.code),
+      permissions: grants.filter((g: any) => g.role === r.code).map((g: any) => g.permission).sort() })),
+  };
+}
+
+export async function setRolePermissions(db: Db, u: AuthUser, roleCode: string, permissions: string[]) {
+  const want = [...new Set(permissions)].sort();
+  return db.tx(async (t) => {
+    const role = (await t.query<any>('SELECT id, code FROM roles WHERE code=$1', [roleCode])).rows[0];
+    if (!role) throw E(404, 'ROLE_NOT_FOUND');
+    if (LOCKED_ROLES.includes(role.code)) throw E(403, 'ROLE_LOCKED', 'This role cannot be edited');
+    const known = new Set((await t.query<any>('SELECT code FROM permissions')).rows.map((r: any) => r.code));
+    const bad = want.filter((p) => !known.has(p));
+    if (bad.length) throw E(422, 'UNKNOWN_PERMISSION', bad.join(', '));
+    if (want.includes('driver.self')) throw E(422, 'UNKNOWN_PERMISSION', 'driver.self is reserved for the driver role');
+    const before = (await t.query<any>('SELECT permission FROM role_permissions WHERE role_id=$1', [role.id])).rows.map((r: any) => r.permission).sort();
+    await t.query('DELETE FROM role_permissions WHERE role_id=$1', [role.id]);
+    for (const p of want) await t.query('INSERT INTO role_permissions (role_id, permission) VALUES ($1,$2)', [role.id, p]);
+    await audit(t, ctxOf(u), 'role.permissions_update', 'role', role.id, { role: role.code, added: want.filter((p) => !before.includes(p)), removed: before.filter((p: string) => !want.includes(p)) });
+    return { ok: true, role: role.code, permissions: want };
+  });
+}

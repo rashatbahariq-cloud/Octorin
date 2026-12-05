@@ -99,6 +99,8 @@ export async function authorizeFill(db: Db, cfg: Config, u: AuthUser, input: Aut
     await expireStale(t);
     const station = (await t.query<any>('SELECT * FROM stations WHERE id=$1', [u.stationId])).rows[0];
     if (!station || station.status !== 'active') throw E(422, 'STATION_INACTIVE');
+    if ((await setting(t, 'require_open_shift')) === true && !(await t.query('SELECT 1 FROM station_shifts WHERE employee_id=$1 AND ended_at IS NULL', [u.id])).rowCount)
+      throw E(422, 'SHIFT_REQUIRED', 'Open a shift before fueling');
     const v = (await t.query<any>('SELECT * FROM vehicles WHERE qr_token=$1', [input.qrToken])).rows[0];
     if (!v) throw E(404, 'VEHICLE_NOT_FOUND');
     if (v.status !== 'active') throw E(422, 'VEHICLE_INACTIVE');

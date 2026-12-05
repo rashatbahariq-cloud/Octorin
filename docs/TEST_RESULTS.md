@@ -4,8 +4,8 @@ Run date: 2026-12-05/06 · Node 22 · TypeScript typecheck: **clean** (`npm run 
 
 | Suite | Engine | Result |
 |---|---|---|
-| `npm test` (47 tests, `tests/*.test.ts`) | embedded PostgreSQL (PGlite) | **47 / 47 pass** |
-| `TEST_DATABASE_URL=… npm test` (same 47 tests) | **PostgreSQL 16.15** | **47 / 47 pass** |
+| `npm test` (49 tests, `tests/*.test.ts`) | embedded PostgreSQL (PGlite) | **49 / 49 pass** |
+| `TEST_DATABASE_URL=… npm test` (same 49 tests) | **PostgreSQL 16.15** | **49 / 49 pass** |
 | Browser tests `tests/e2e/*.cjs` (Playwright/Chromium) | PGlite dev server | pass (details below) |
 | Backup / restore drill (`scripts/*.sh`) | PostgreSQL 16.15 | pass (see `BACKUP_AND_RESTORE.md`) |
 
@@ -41,7 +41,7 @@ Reproduce: see `README.md`. The seeded data is **DEMO** data only.
 | Offline / Sync | signed permits, forgery, revocation, expiry, exhaustion, device binding, replay, two-device conflict, connection cut, **permit issue/list/revoke** | ✅ server · 🟡 client |
 | Duplicate transaction | idempotent confirm, offline replay, duplicate meter movement, duplicate photo (`DUPLICATE_EVIDENCE` was observed live) | ✅ |
 | Financial reconciliation | report totals equal the ledger exactly; clearing; price snapshot; cycle closure | 🟡 the invoice/payment three-way reconciliation has light coverage |
-| Responsive | `tests/e2e/responsive.cjs`: all 24 staff screens × (390 px, 1366 px) and the driver app in 6 languages: no horizontal overflow, no console errors, no failed requests, no raw translation keys | ✅ (Chromium only; no real phones; no Safari/Firefox) |
+| Responsive | `tests/e2e/responsive.cjs`: 24 staff screens (the Role permissions screen was added later and checked separately in a browser: no errors) × (390 px, 1366 px) and the driver app in 6 languages: no horizontal overflow, no console errors, no failed requests, no raw translation keys | ✅ (Chromium only; no real phones; no Safari/Firefox) |
 | Security | CSP/nosniff/framing headers, no inline scripts, ledger immutability, token/permission checks, forged/tampered permits, OTP lockout | 🟡 no penetration test, no fuzzing; `npm audit` (2026-12-05): 0 known vulnerabilities, all dependencies and production-only |
 
 ## 3. Defects found and fixed *by testing* (not by inspection)

@@ -25,7 +25,8 @@
 | F16 | Reconciliation system vs pump vs invoice vs payment | 🟡 | implemented (API + UI); light test coverage |
 | F17 | Alert engine (15 online rules + 19 offline/sync reasons); neutral wording | ✅ | alerts asserted in several scenario tests; every rule code has an ar/en label (checked by `i18n` tests) |
 | F18 | Disputes: driver raises, accountant decides, different manager approves | ✅ | `dispute: driver raises…` |
-| F19 | Shifts and handover | ✅ (recording only) | `shifts: one open shift per employee…`; shifts are **not enforced** for fueling (`KNOWN_RISKS.md` #15) |
+| F19 | Shifts and handover | ✅ | `shifts: one open shift per employee…`; enforcement for fueling is an admin setting `require_open_shift` (default off) — `require_open_shift…` test |
+| F26 | Admin-editable role permission matrix (System Admin only, audited, immediate; super_admin/driver locked) | ✅ | `role matrix: only roles.manage…` |
 | F20 | 18 reports, printable/exportable, company header, role scope | ✅ | `there are 18 official reports…`, `report content matches the ledger…`, `reports respect role scope…` |
 | F21 | Dashboards by role, with filters | 🟡 | verified in a browser; numbers come from ledgers/wallets on the server |
 | F22 | Language: driver ar/en/fr/es/ru/zh with a one-tap button; staff ar/en only | ✅ | `language…`, `i18n` suite; switching verified in a browser for all six |

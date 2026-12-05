@@ -44,3 +44,26 @@ export async function account({ api, t, user }) {
     h('div', { class: 'card', style: 'margin-top:1rem' }, h('h2', {}, t('ac.change')), f.el, h('button', { class: 'btn pri', onclick: async () => { const x = await guard(() => api.post('/api/auth/password', f.values()), t('common.saved')); if (x) { localStorage.removeItem('mrs.staff.session'); location.reload(); } } }, t('common.save')), h('p', { class: 'muted' }, t('ac.note'))),
     h('button', { class: 'btn', style: 'margin-top:1rem', onclick: async () => { await api.post('/api/auth/logout').catch(() => {}); localStorage.removeItem('mrs.staff.session'); location.reload(); } }, t('act.logout')));
 }
+
+export async function roles({ api, t, lang }) {
+  const m = await api.get('/api/roles');
+  const out = h('div', {});
+  const draw = () => {
+    out.replaceChildren(...m.roles.map((r) => {
+      const boxes = m.permissions.map((p) => {
+        const cb = h('input', { type: 'checkbox' }); cb.checked = r.permissions.includes(p.code); cb.disabled = r.locked || p.code === 'driver.self';
+        cb.addEventListener('change', () => { r.permissions = cb.checked ? [...r.permissions, p.code] : r.permissions.filter((x) => x !== p.code); r._dirty = true; save.disabled = false; });
+        return h('label', { class: 'row', style: 'gap:.4rem;align-items:center;padding:.15rem 0' }, cb, h('code', { class: 'ltr' }, p.code), h('span', { class: 'muted', style: 'font-size:.78rem' }, p.description));
+      });
+      const save = h('button', { class: 'btn pri', disabled: true, onclick: async () => {
+        if (!confirm(t('rl.confirm', { role: lang === 'ar' ? r.name_ar : r.name_en }))) return;
+        const ok = await guard(() => api.put(`/api/roles/${r.code}/permissions`, { permissions: r.permissions }), t('common.saved'));
+        if (ok) save.disabled = true;
+      } }, t('common.save'));
+      return h('details', { class: 'card' }, h('summary', {}, h('b', {}, lang === 'ar' ? r.name_ar : r.name_en), ' ', h('code', { class: 'ltr' }, r.code), ' ', r.locked ? badge(t('rl.locked'), 'warn') : badge(String(r.permissions.length), 'info')),
+        h('div', { style: 'margin-top:.6rem' }, ...boxes), r.locked ? h('p', { class: 'muted' }, t('rl.lockedHelp')) : h('div', { class: 'row', style: 'margin-top:.6rem' }, save));
+    }));
+  };
+  draw();
+  return h('div', {}, h('h1', {}, t('nav.roles')), h('p', { class: 'muted' }, t('rl.help')), out);
+}

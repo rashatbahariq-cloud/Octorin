@@ -19,11 +19,11 @@ Ordered by how much they matter before go-live. "Not tested" means exactly that 
 12. **No native PDF.** Reports are print-ready HTML (browser "Save as PDF"); layout can differ between browsers.
 13. **Time zone is fixed to the business zone** (`APP_TIMEZONE`, default `Asia/Baghdad`) for limits and reports; device clock errors affect offline timestamps (a bad-timestamp check exists but cannot catch a consistent offset inside the permit window).
 14. **Rate limiting is in-process** (per server instance, per IP). Behind several instances or a proxy, configure the proxy to pass the real client IP and add proxy-level limiting.
-15. **Shifts are not enforced:** opening/closing a shift records meter readings and handover, but fueling is not blocked when no shift is open. Decide whether to enforce it.
+15. **Shifts are not enforced by default:** opening/closing a shift records meter readings and handover. An admin can turn on enforcement (*Settings → `require_open_shift` = `true`*); fueling then needs an open shift. Decide whether to enable it.
 16. **Ledger corrections are possible only by reversal** (by design) — mistakes in master data (e.g. wrong vehicle fuel type) after posting require a documented correction process, not an edit.
 
 ## Process risks
 17. The 18-report list and alert-rule thresholds are engineering judgement; they need the finance and audit teams' review.
-18. Role permissions are sensible defaults, not the company's approved authority matrix.
+18. Role permissions are sensible defaults, not the company's approved authority matrix. A System Admin can now edit them in *Administration → Role permissions* (audited, immediate).
 19. The system enforces segregation of duties in software; **organisational** segregation (who holds which role and which device) is a management responsibility.
 20. Data-protection obligations for driver phone numbers, GPS and photos have not been assessed (see decision 18).

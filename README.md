@@ -4,7 +4,7 @@
 نظام ويب (PWA) يعمل بدون اتصال لإدارة وقود ~200 مركبة في أربع محافظات (كربلاء، النجف، السماوة، الديوانية) عبر أربع محطات، بنوعين منفصلين من الوقود (بنزين محسّن، كاز/ديزل).
 A web PWA (offline-capable) for the fuel of ~200 vehicles across four governorates and four stations, with two strictly separated fuel types.
 
-> **Status / الحالة:** working system with real business logic, automated tests (47 passing on both embedded PGlite and PostgreSQL 16) and a browser-verified fueling flow. It is **not yet production-ready**: see [`docs/KNOWN_RISKS.md`](docs/KNOWN_RISKS.md) and [`docs/PENDING_DECISIONS.md`](docs/PENDING_DECISIONS.md) first. All seeded data is **DEMO** data.
+> **Status / الحالة:** working system with real business logic, automated tests (49 passing on both embedded PGlite and PostgreSQL 16) and a browser-verified fueling flow. It is **not yet production-ready**: see [`docs/KNOWN_RISKS.md`](docs/KNOWN_RISKS.md) and [`docs/PENDING_DECISIONS.md`](docs/PENDING_DECISIONS.md) first. All seeded data is **DEMO** data.
 
 ## What it does
 - Two-phase fueling: pre-authorization + reservation → actual quantity, pump before/after, odometer, live pump photo, OTP to the driver, server verification, immutable ledger posting. A QR code alone never authorizes fueling.
@@ -24,7 +24,7 @@ Requires Node 22+. No external database is needed: without `DATABASE_URL` the ap
 npm install
 npm run cli -- seed-demo          # DEMO data; prints the demo usernames. Set DEMO_PASSWORD to choose the password.
 MFA_ENFORCE=false npm start       # http://localhost:8080   (driver app: /driver/)
-npm test                          # 47 tests on PGlite
+npm test                          # 49 tests on PGlite
 TEST_DATABASE_URL=postgres://user@host/scratch_db npm test   # same suite on a real PostgreSQL (schema is reset: scratch DB only!)
 npm run typecheck
 # Browser tests (Playwright/Chromium; need a running dev server with MFA_ENFORCE=false and seed-demo):

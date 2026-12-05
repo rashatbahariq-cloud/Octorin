@@ -188,6 +188,8 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
   route('PUT', '/api/users/:id/status', 'users.manage', (r, u) => mst.setUserStatus(db, u, uuid((r.params as any).id, 'id'), oneOf(body(r).status, 'status', ['active', 'disabled'] as const)));
   route('GET', '/api/devices', 'devices.manage', () => mst.listDevices(db));
   route('POST', '/api/devices/:id/revoke', 'devices.manage', (r, u) => mst.revokeDeviceById(db, u, uuid((r.params as any).id, 'id')));
+  route('GET', '/api/roles', 'roles.manage', () => mst.getRoleMatrix(db));
+  route('PUT', '/api/roles/:code/permissions', 'roles.manage', (r, u) => { const b = body(r); if (!Array.isArray(b.permissions)) throw E(400, 'VALIDATION', 'permissions must be an array'); return mst.setRolePermissions(db, u, str((r.params as any).code, 'code', { max: 60 }), b.permissions.map((p: unknown) => str(p, 'permission', { max: 80 }))); });
   route('GET', '/api/settings', 'settings.manage', () => mst.getSettings(db));
   route('PUT', '/api/settings/:key', 'settings.manage', (r, u) => mst.putSetting(db, u, str((r.params as any).key, 'key', { max: 80 }), body(r).value));
 

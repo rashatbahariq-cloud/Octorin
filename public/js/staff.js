@@ -36,6 +36,7 @@ const ROUTES = [
   { id: 'reports', perm: ['reports.view'], mod: 'reports', g: 'g.control' },
   { id: 'users', perm: ['users.manage'], mod: 'admin', fn: 'users', g: 'g.admin' },
   { id: 'devices', perm: ['devices.manage'], mod: 'admin', fn: 'devices', g: 'g.admin' },
+  { id: 'roles', perm: ['roles.manage'], mod: 'admin', fn: 'roles', g: 'g.admin' },
   { id: 'settings', perm: ['settings.manage'], mod: 'admin', fn: 'settings', g: 'g.admin' },
   { id: 'audit', perm: ['audit.view'], mod: 'admin', fn: 'audit', g: 'g.admin' },
   { id: 'account', perm: [], mod: 'admin', fn: 'account' },

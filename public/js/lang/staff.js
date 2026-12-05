@@ -17,7 +17,12 @@ export const dict = {
   'nav.vehicles': S('المركبات', 'Vehicles'), 'nav.drivers': S('السائقون', 'Drivers'), 'nav.stations': S('المحطات والمضخات', 'Stations & pumps'), 'nav.prices': S('الأسعار', 'Prices'), 'nav.wallets': S('محافظ المحطات', 'Station wallets'),
   'nav.funding': S('التمويل', 'Funding'), 'nav.accounting': S('المحاسبة والمطابقة', 'Accounting & reconciliation'), 'nav.cycles': S('الدورات التشغيلية', 'Operational cycles'), 'nav.clearing': S('التسوية بين المحافظات', 'Inter-governorate clearing'),
   'nav.approvals': S('الموافقات', 'Approvals'), 'nav.alerts': S('التنبيهات', 'Alerts'), 'nav.disputes': S('الاعتراضات', 'Disputes'), 'nav.visitors': S('المركبات الزائرة والتصاريح', 'Visitor vehicles & permits'), 'nav.reports': S('التقارير', 'Reports'),
-  'nav.users': S('المستخدمون', 'Users'), 'nav.devices': S('الأجهزة', 'Devices'), 'nav.settings': S('الإعدادات', 'Settings'), 'nav.audit': S('سجل التدقيق', 'Audit log'), 'nav.account': S('حسابي', 'My account'),
+  'nav.users': S('المستخدمون', 'Users'), 'nav.devices': S('الأجهزة', 'Devices'), 'nav.settings': S('الإعدادات', 'Settings'), 'nav.roles': S('الصلاحيات', 'Role permissions'),
+  'rl.help': S('حدّد ما يستطيعه كل دور. التغيير فوري ويُسجَّل في سجل التدقيق بالأسماء. دور مدير النظام ودور السائق مقفلان. فصل المهام (لا يعتمد أحد ما أنشأه) يبقى مفروضاً في النظام مهما كانت الصلاحيات.', 'Choose what each role can do. Changes take effect immediately and are audited. The System Admin and Driver roles are locked. Segregation of duties (nobody approves their own work) stays enforced whatever the permissions.'),
+  'rl.locked': S('مقفل', 'Locked'), 'rl.lockedHelp': S('هذا الدور لا يُعدَّل من الواجهة.', 'This role cannot be edited here.'),
+  'rl.confirm': S('تغيير صلاحيات الدور «{role}»؟ يسري فوراً.', 'Change permissions of role “{role}”? Effective immediately.'),
+  'err.ROLE_LOCKED': S('هذا الدور مقفل ولا يمكن تعديله', 'This role is locked and cannot be edited'), 'err.ROLE_NOT_FOUND': S('الدور غير موجود', 'Role not found'),
+  'err.UNKNOWN_PERMISSION': S('صلاحية غير معروفة أو محجوزة', 'Unknown or reserved permission'), 'err.SHIFT_REQUIRED': S('افتح وردية قبل التعبئة', 'Open a shift before fueling'), 'nav.audit': S('سجل التدقيق', 'Audit log'), 'nav.account': S('حسابي', 'My account'),
   // fields
   'f.code': S('الرمز', 'Code'), 'f.date': S('التاريخ', 'Date'), 'f.details': S('التفاصيل', 'Details'), 'f.doc': S('المستند', 'Document'), 'f.driver': S('السائق', 'Driver'), 'f.empNo': S('الرقم الوظيفي', 'Employee no.'),
   'f.from': S('من', 'From'), 'f.to': S('إلى', 'To'), 'f.fuel': S('الوقود', 'Fuel'), 'f.gov': S('المحافظة', 'Governorate'), 'f.kind': S('النوع', 'Type'), 'f.name': S('الاسم', 'Name'), 'f.notes': S('ملاحظات', 'Notes'),
