@@ -39,6 +39,7 @@ Production: see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, security model, key design decisions |
 | [`docs/SETUP_FROM_EMPTY.md`](docs/SETUP_FROM_EMPTY.md) | Step-by-step setup from an empty install (no demo data); vehicles/drivers/authorizations can be added later |
+| [`docs/contracts/`](docs/contracts/CONTRACT_UN_ACCREDITED_PARTY.md) | Draft contract templates (with the UN-accredited party; with stations) — placeholders `[●]`, **legal review required** |
 | [`docs/SRS.md`](docs/SRS.md) | Requirements with traceability to tests |
 | [`docs/ERD.md`](docs/ERD.md) | Entity-relationship diagram and data-integrity rules |
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Environment, secrets, HTTPS, reverse proxy, systemd |
