@@ -28,6 +28,7 @@
 | F19 | Shifts and handover | ✅ | `shifts: one open shift per employee…`; enforcement for fueling is an admin setting `require_open_shift` (default off) — `require_open_shift…` test |
 | F27 | Bulk vehicle import from CSV (dry run, all-or-nothing, ≤ 500 rows, audited) | ✅ | `vehicle import: dry run writes nothing…` + browser check |
 | F28 | Bulk driver import (generated one-time temporary passwords) and driver-authorization import | ✅ | `driver import: atomic…` + browser check |
+| F29 | Runs from an empty install: all setup (staff, pumps, tanks, prices, wallet models, cycle, funding, vehicles, drivers, authorizations) through the admin API/UI | ✅ | `fresh install: empty system…` and `tests/e2e/empty-install.cjs` (25 screens, phone + desktop) |
 | F26 | Admin-editable role permission matrix (System Admin only, audited, immediate; super_admin/driver locked) | ✅ | `role matrix: only roles.manage…` |
 | F20 | 18 reports, printable/exportable, company header, role scope | ✅ | `there are 18 official reports…`, `report content matches the ledger…`, `reports respect role scope…` |
 | F21 | Dashboards by role, with filters | 🟡 | verified in a browser; numbers come from ledgers/wallets on the server |

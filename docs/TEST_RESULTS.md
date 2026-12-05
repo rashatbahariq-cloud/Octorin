@@ -4,8 +4,8 @@ Run date: 2026-12-05/06 · Node 22 · TypeScript typecheck: **clean** (`npm run 
 
 | Suite | Engine | Result |
 |---|---|---|
-| `npm test` (51 tests, `tests/*.test.ts`) | embedded PostgreSQL (PGlite) | **51 / 51 pass** |
-| `TEST_DATABASE_URL=… npm test` (same 51 tests) | **PostgreSQL 16.15** | **51 / 51 pass** |
+| `npm test` (52 tests, `tests/*.test.ts`) | embedded PostgreSQL (PGlite) | **52 / 52 pass** |
+| `TEST_DATABASE_URL=… npm test` (same 52 tests) | **PostgreSQL 16.15** | **52 / 52 pass** |
 | Browser tests `tests/e2e/*.cjs` (Playwright/Chromium) | PGlite dev server | pass (details below) |
 | Backup / restore drill (`scripts/*.sh`) | PostgreSQL 16.15 | pass (see `BACKUP_AND_RESTORE.md`) |
 
