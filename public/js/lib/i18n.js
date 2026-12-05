@@ -7,7 +7,12 @@ export function setLang(l) {
   localStorage.setItem('mrs.lang.' + (document.documentElement.dataset.app || 'staff'), l);
 }
 export const getLang = () => lang;
-export const stored = (app, allowed, def) => { const v = localStorage.getItem('mrs.lang.' + app); return allowed.includes(v) ? v : def; };
+// First visit: the stored choice, else the phone's own language if the app supports it, else the default (Arabic).
+export const stored = (app, allowed, def) => {
+  const v = localStorage.getItem('mrs.lang.' + app); if (allowed.includes(v)) return v;
+  for (const l of navigator.languages || [navigator.language]) { const c = String(l || '').toLowerCase().split('-')[0]; if (allowed.includes(c)) return c; }
+  return def;
+};
 export function t(key, vars) {
   const e = dict[key]; let s = e ? (e[lang] ?? e[fallback] ?? key) : key;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);

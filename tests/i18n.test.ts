@@ -67,3 +67,22 @@ test('every server error code has a staff ar+en message', async () => {
   assert.ok(codes.size >= 60, `expected to discover error codes, found ${codes.size}`);
   assert.deepEqual([...codes].filter((c) => !(`err.${c}` in dict)), []);
 });
+
+test('translation quality gates: right script per language, same {placeholders} in every language, no untranslated copies of English', async () => {
+  const { dict } = await import(join(root, 'lang/driver.js'));
+  const { dict: staff } = await import(join(root, 'lang/staff.js'));
+  const script: Record<string, RegExp> = { ar: /[؀-ۿ]/, ru: /[Ѐ-ӿ]/, zh: /[一-鿿]/, fr: /[A-Za-zÀ-ÿ]/, es: /[A-Za-zÀ-ÿ]/ };
+  const ph = (s: string) => (String(s).match(/\{\w+\}/g) ?? []).sort().join(',');
+  const SAME_OK = new Set(['tx.station', 'tx.date', 'act.refresh']); // legitimately identical across languages (cognates)
+  const bad: string[] = [];
+  for (const [k, v] of Object.entries<any>(dict)) {
+    for (const l of ['ar', 'ru', 'zh', 'fr', 'es']) {
+      if (!script[l].test(v[l])) bad.push(`${k}/${l}: wrong script`);
+      if (ph(v[l]) !== ph(v.en)) bad.push(`${k}/${l}: placeholders differ`);
+      if (l !== 'fr' && l !== 'es' ? false : v[l] === v.en && !SAME_OK.has(k)) bad.push(`${k}/${l}: identical to English`);
+    }
+    if (/^\s|\s$/.test(Object.values<string>(v).join('\n').replace(/\n/g, ''))) bad.push(`${k}: stray whitespace`);
+  }
+  for (const [k, v] of Object.entries<any>(staff)) { if (ph(v.ar) !== ph(v.en)) bad.push(`staff ${k}: placeholders differ`); if (!/[؀-ۿ]/.test(v.ar)) bad.push(`staff ${k}: ar not Arabic`); }
+  assert.deepEqual(bad, []);
+});

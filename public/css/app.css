@@ -38,7 +38,7 @@ a{color:var(--info)}button,input,select,textarea{font:inherit;color:inherit}
   .main{grid-template-columns:1fr}.burger{display:inline-block}
   .nav{position:fixed;inset:56px 0 0 auto;width:78%;max-width:300px;z-index:30;transform:translateX(100%);transition:transform .2s;box-shadow:var(--shadow)}
   [dir=rtl] .nav{inset:56px auto 0 0;transform:translateX(-100%)}
-  .nav.open{transform:none}.content{padding:.8rem .8rem 4rem}
+  .nav{transition:transform .2s,visibility .2s}.nav:not(.open){visibility:hidden}.nav.open{transform:none;visibility:visible}.content{padding:.8rem .8rem 4rem}
   .brand small{display:none}.top{padding:.5rem .6rem;gap:.4rem}.brand img{width:32px;height:32px}.top .brand>div{display:none}.top>button:last-child{max-width:5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top .chip{font-size:.7rem;padding:.15rem .45rem}
 }
 /* primitives */
@@ -86,3 +86,12 @@ td{padding:.45rem .65rem;border-top:1px solid var(--line);vertical-align:top}td.
 .hero-rule:before{background:linear-gradient(90deg,transparent,var(--gold))}.hero-rule:after{background:linear-gradient(270deg,transparent,var(--gold))}
 .hero-rule i{width:7px;height:7px;background:var(--gold);transform:rotate(45deg)}
 @media (max-width:480px){.hero-logo img{height:108px}.hero-name{font-size:1.02rem}}
+
+/* phones & tablets: never let the off-canvas drawer or a wide child create sideways scroll; 16px inputs stop iOS zooming on focus */
+html,body{overflow-x:clip;max-width:100%}
+@media (max-width:1100px),(pointer:coarse){input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px}}
+input[type=checkbox],input[type=radio]{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--navy)}
+@media (pointer:coarse){label.row{min-height:40px}}
+@supports (padding:max(0px)){.top{padding-top:max(.5rem,env(safe-area-inset-top))}.content{padding-bottom:max(4rem,env(safe-area-inset-bottom))}}
+summary{padding:.55rem 0;cursor:pointer}
+.modal>.card>.row:last-child{position:sticky;bottom:-1rem;background:var(--surface);padding:.6rem 0;margin-top:.6rem;border-top:1px solid var(--line);flex-wrap:wrap}

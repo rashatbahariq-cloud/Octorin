@@ -23,7 +23,7 @@ const { chromium } = require('playwright');
   await p.waitForSelector('#view');
   await p.evaluate(() => navigator.serviceWorker.ready);
   await p.waitForTimeout(2500);
-  const cached = await p.evaluate(async () => (await (await caches.open('mrs-shell-v8')).keys()).length);
+  const cached = await p.evaluate(async () => (await (await caches.open('mrs-shell-v10')).keys()).length);
   console.log('cached entries', cached);
   await ctx.setOffline(true);
   await p.reload();
