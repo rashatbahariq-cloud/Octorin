@@ -214,7 +214,7 @@ export async function setUserStatus(db: Db, u: AuthUser, id: string, status: 'ac
 }
 
 export async function listDevices(db: Db) {
-  return (await db.query<any>(`SELECT d.*, u.username last_user FROM devices d LEFT JOIN users u ON u.id=d.last_user_id ORDER BY d.created_at DESC LIMIT 500`)).rows;
+  return (await db.query<any>(`SELECT d.*, u.username last_user FROM devices d LEFT JOIN users u ON u.id=d.last_user_id ORDER BY d.registered_at DESC LIMIT 500`)).rows;
 }
 
 export async function revokeDeviceById(db: Db, u: AuthUser, id: string) {

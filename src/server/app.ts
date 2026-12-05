@@ -156,7 +156,7 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
   route('GET', '/api/vehicles/:id/qr', 'master.read', async (r, u) => {
     const v = await mst.vehicleQr(db, uuid((r.params as any).id, 'id'));
     const svg = await QRCode.toString(`MRS1:${v.qr_token}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
-    return { plate: v.plate_no, svg };
+    return { plate: v.plate_no, svg, manualCode: `MRS1:${v.qr_token}` };
   });
   route('GET', '/api/vehicles/:id/drivers', ['fuel.authorize', 'master.read'], (r) => mst.driversForVehicle(db, uuid((r.params as any).id, 'id')));
   route('GET', '/api/drivers', 'master.read', (_r, u) => mst.listDrivers(db, u));
@@ -212,7 +212,7 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
     return { vehicle: v, drivers: await mst.driversForVehicle(db, v.id) };
   });
   route('GET', '/api/corrections', ['tx.correct.request', 'tx.correct.approve'], async () => (await db.query<any>(`SELECT c.*, t.tx_no FROM ledger_corrections c JOIN fuel_transactions t ON t.id=c.transaction_id ORDER BY c.created_at DESC LIMIT 200`)).rows);
-  route('GET', '/api/fuel/transactions', 'fuel.view', async (r, u) => {
+  route('GET', '/api/fuel/transactions', ['fuel.view', 'fuel.authorize'], async (r, u) => {
     const sc = mst.scopeOf(u); const q = qs(r);
     const rows = (await db.query<any>(
       `SELECT t.id, t.tx_no, t.status, t.source, t.liters, t.unit_price, t.value, t.occurred_at, v.plate_no, s.code station, f.code fuel, d.full_name driver
@@ -306,8 +306,8 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
   route('POST', '/api/visitors/:id/decision', 'visitor.approve', (r, u) => ctl.decideVisitorPermit(db, u, uuid((r.params as any).id, 'id'), !!body(r).approve));
   route('POST', '/api/attachments', null, (r, u) => { const b = body(r); return ctl.saveAttachment(db, cfg, u, str(b.data, 'data', { max: 10_000_000 }), str(b.mime, 'mime', { max: 60 })); });
   app.get('/api/attachments/:id', async (req, reply) => {
-    const hdr = req.headers.authorization; const q = (req.query ?? {}) as any;
-    const u = await auth.authenticate(db, hdr?.startsWith('Bearer ') ? hdr.slice(7) : q.token);
+    const hdr = req.headers.authorization;
+    const u = await auth.authenticate(db, hdr?.startsWith('Bearer ') ? hdr.slice(7) : undefined);
     const a = await ctl.readAttachment(db, cfg, u, uuid((req.params as any).id, 'id'));
     reply.header('Content-Type', a.mime).header('Content-Disposition', 'inline').header('Cache-Control', 'private, no-store');
     return reply.send(a.data);
@@ -336,8 +336,7 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
   const pub = join(process.cwd(), 'public');
   if (existsSync(pub)) {
     await app.register(fastifyStatic, { root: pub, prefix: '/', wildcard: false, index: ['index.html'] });
-    app.get('/driver', (_req, reply) => reply.sendFile('driver/index.html'));
-    app.get('/driver/', (_req, reply) => reply.sendFile('driver/index.html'));
+    app.get('/driver', (_req, reply) => reply.redirect('/driver/'));
   }
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'NOT_FOUND', message: 'Unknown endpoint' });

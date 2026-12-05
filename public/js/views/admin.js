@@ -1,0 +1,46 @@
+import { h, table, sBadge, modal, guard, formEl, badge, toast, errMsg } from '../lib/ui.js';
+import { dt } from '../lib/i18n.js';
+
+export async function users({ api, t, lang }) {
+  const [ref, st] = await Promise.all([api.get('/api/ref'), api.get('/api/stations')]);
+  const out = h('div', {});
+  async function load() {
+    const rows = await api.get('/api/users');
+    out.replaceChildren(table([{ label: t('login.user'), render: (r) => h('span', { class: 'ltr' }, r.username) }, { label: t('f.name'), render: (r) => [r.full_name, r.is_demo ? badge('DEMO', 'warn') : null] }, { label: t('u.roles'), key: 'roles' }, { label: 'MFA', render: (r) => r.mfa_enabled ? badge('✓', 'ok') : '—' }, { label: t('f.status'), render: (r) => sBadge(r.status) },
+      { label: '', render: (r) => h('button', { class: 'btn sm', onclick: async () => { await guard(() => api.put(`/api/users/${r.id}/status`, { status: r.status === 'active' ? 'disabled' : 'active' }), t('common.saved')); load(); } }, r.status === 'active' ? t('u.disable') : t('u.enable')) }], rows));
+  }
+  function add() {
+    const f = formEl([{ name: 'fullName', label: t('f.name'), required: true }, { name: 'username', label: t('login.user'), required: true, dir: 'ltr' }, { name: 'password', label: t('login.pass'), type: 'password', required: true }, { name: 'role', label: t('u.role'), type: 'select', options: ref.roles.filter((r) => r.app === 'staff').map((r) => ({ v: r.code, l: lang === 'ar' ? r.name_ar : r.name_en })) },
+      { name: 'stationId', label: t('f.station'), type: 'select', optional: true, options: st.map((s) => ({ v: s.id, l: s.code })) }, { name: 'governorateId', label: t('f.gov'), type: 'select', optional: true, options: ref.governorates.map((g) => ({ v: g.id, l: lang === 'ar' ? g.name_ar : g.name_en })) }, { name: 'phone', label: t('f.phone'), dir: 'ltr' }, { name: 'email', label: 'Email', dir: 'ltr', type: 'email' }]);
+    modal(t('u.add'), h('div', {}, f.el, h('p', { class: 'muted' }, t('u.mfaNote'))), [{ label: t('common.save'), cls: 'pri', run: async () => { const v = f.values(); const role = v.role; delete v.role; const x = await guard(() => api.post('/api/users', { ...v, roleCodes: [role] }), t('common.saved')); if (x) { load(); return true; } return false; } }, { label: t('common.cancel') }]);
+  }
+  await load();
+  return h('div', {}, h('div', { class: 'row sb' }, h('h1', {}, t('nav.users')), h('button', { class: 'btn gold', onclick: add }, '+ ', t('u.add'))), out);
+}
+
+export async function devices({ api, t }) {
+  const out = h('div', {});
+  async function load() { const rows = await api.get('/api/devices'); out.replaceChildren(table([{ label: t('dv.label'), render: (r) => r.label || '—' }, { label: 'UID', render: (r) => h('code', { class: 'ltr', style: 'font-size:.72rem' }, r.device_uid) }, { label: t('dv.lastUser'), key: 'last_user' }, { label: t('f.status'), render: (r) => sBadge(r.status) },
+    { label: '', render: (r) => r.status !== 'revoked' ? h('button', { class: 'btn sm bad', onclick: async () => { if (confirm(t('dv.confirm'))) { await guard(() => api.post(`/api/devices/${r.id}/revoke`), t('common.saved')); load(); } } }, t('dv.revoke')) : '' }], rows)); }
+  await load();
+  return h('div', {}, h('h1', {}, t('nav.devices')), h('p', { class: 'muted' }, t('dv.help')), out);
+}
+
+export async function settings({ api, t }) {
+  const rows = await api.get('/api/settings');
+  return h('div', {}, h('h1', {}, t('nav.settings')), table([{ label: t('set.key'), render: (r) => h('code', { class: 'ltr' }, r.key) }, { label: t('set.value'), render: (r) => { const i = h('input', { value: typeof r.value === 'string' ? r.value : JSON.stringify(r.value), dir: 'ltr' }); i.addEventListener('change', async () => { let v = i.value; try { v = JSON.parse(i.value); } catch {} await guard(() => api.put(`/api/settings/${r.key}`, { value: v }), t('common.saved')); }); return i; } }], rows));
+}
+
+export async function audit({ api, t }) {
+  const rows = await api.get('/api/audit?limit=300');
+  const v = h('span', {});
+  return h('div', {}, h('div', { class: 'row sb' }, h('h1', {}, t('nav.audit')), h('div', { class: 'row' }, v, h('button', { class: 'btn', onclick: async () => { const r = await guard(() => api.get('/api/audit/verify')); if (r) v.replaceChildren(badge(r.ok ? `✓ ${t('au.intact')} (${r.checked})` : `✗ ${t('au.broken')} #${r.brokenAt}`, r.ok ? 'ok' : 'bad')); } }, t('au.verify')))),
+    table([{ label: '#', key: 'id' }, { label: t('f.date'), render: (r) => dt(r.ts) }, { label: t('au.roles'), key: 'actor_roles' }, { label: t('au.action'), key: 'action' }, { label: t('au.entity'), render: (r) => `${r.entity || ''} ${r.entity_id || ''}` }, { label: 'IP', key: 'ip' }, { label: t('f.details'), render: (r) => h('code', { style: 'font-size:.7rem' }, JSON.stringify(r.data).slice(0, 140)) }], rows));
+}
+
+export async function account({ api, t, user }) {
+  const f = formEl([{ name: 'current', label: t('ac.current'), type: 'password' }, { name: 'next', label: t('ac.next'), type: 'password' }]);
+  return h('div', {}, h('h1', {}, t('nav.account')), h('div', { class: 'card' }, h('p', {}, h('b', {}, user.fullName), ' · ', h('span', { class: 'ltr' }, user.username)), h('p', { class: 'muted' }, user.roles.map((r) => r.name_ar + ' / ' + r.name_en).join(' · ')), h('p', {}, 'MFA: ', user.mfaEnabled ? badge('✓', 'ok') : badge('—', 'warn'))),
+    h('div', { class: 'card', style: 'margin-top:1rem' }, h('h2', {}, t('ac.change')), f.el, h('button', { class: 'btn pri', onclick: async () => { const x = await guard(() => api.post('/api/auth/password', f.values()), t('common.saved')); if (x) { localStorage.removeItem('mrs.staff.session'); location.reload(); } } }, t('common.save')), h('p', { class: 'muted' }, t('ac.note'))),
+    h('button', { class: 'btn', style: 'margin-top:1rem', onclick: async () => { await api.post('/api/auth/logout').catch(() => {}); localStorage.removeItem('mrs.staff.session'); location.reload(); } }, t('act.logout')));
+}
