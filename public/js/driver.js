@@ -30,7 +30,7 @@ function langButton() {
 }
 function topbar(logged) {
   return h('header', { class: 'top' },
-    h('div', { class: 'brand' }, h('img', { src: '/assets/brand/logo-placeholder.svg', alt: '' }), h('div', {}, h('b', {}, t('app.name')), h('small', {}, 'المرساة الذهبية للتجارة العامة – UN'))),
+    h('div', { class: 'brand' }, h('img', { src: '/assets/brand/logo.png', alt: '' }), h('div', {}, h('b', {}, t('app.name')), h('small', {}, 'المرساة الذهبية للتجارة العامة – UN'))),
     h('span', { class: 'sp' }), h('span', { class: 'chip' }, h('span', { class: 'dot ' + (online ? 'on' : 'off') }), online ? t('conn.online') : t('conn.offline')),
     langButton(),
     h('button', { 'aria-label': t('theme.toggle'), onclick: () => { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; localStorage.setItem('mrs.theme', n); } }, '◐'),

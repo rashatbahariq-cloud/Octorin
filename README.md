@@ -50,4 +50,4 @@ Production: see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 | [`docs/KNOWN_RISKS.md`](docs/KNOWN_RISKS.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md) | Honest limitations and next steps |
 
 ## Brand notes
-The logo is a **replaceable placeholder** (`public/assets/brand/logo-placeholder.svg`) — replace the file with the company's official logo. No United Nations emblem is used and the system does not imply UN ownership; "UN" is part of the company name as supplied and is left unchanged.
+The logo is the company's own (*Al Marsaa Al Thahabia Office* anchor mark) at `public/assets/brand/` — `logo.png` (UI and report header), `icon-192/512/maskable-512.png` (PWA), `favicon-64.png`, `apple-touch-icon.png`, and the untouched original `logo-original.jpg`. To change it, replace those files (keep the names) and bump the cache name in `public/sw.js`. No United Nations emblem is used and the system does not imply UN ownership; "UN" is part of the company name as supplied and is left unchanged.

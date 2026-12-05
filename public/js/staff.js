@@ -69,7 +69,7 @@ function shell(main, routeId) {
   const nav = h('nav', { class: 'nav', 'aria-label': 'main' }, items);
   return h('div', { class: 'shell' },
     h('header', { class: 'top' }, h('button', { class: 'burger', 'aria-label': 'menu', onclick: () => nav.classList.toggle('open') }, '☰'),
-      h('div', { class: 'brand' }, h('img', { src: '/assets/brand/logo-placeholder.svg', alt: '' }), h('div', {}, h('b', {}, 'المرساة الذهبية للتجارة العامة – UN'), h('small', {}, 'Al Marsaa Al Thahabia General Trading – UN'))),
+      h('div', { class: 'brand' }, h('img', { src: '/assets/brand/logo.png', alt: '' }), h('div', {}, h('b', {}, 'المرساة الذهبية للتجارة العامة – UN'), h('small', {}, 'Al Marsaa Al Thahabia General Trading – UN'))),
       h('span', { class: 'sp' }), connChip(),
       h('select', { 'aria-label': t('common.language'), onchange: (e) => { setLang(e.target.value); api.put('/api/auth/language', { language: e.target.value }).catch(() => {}); route(); } },
         [['ar', 'العربية'], ['en', 'English']].map(([v, l]) => h('option', { value: v, selected: v === getLang() }, l))),
@@ -108,7 +108,7 @@ function loginView() {
   };
   return h('div', { class: 'login' }, h('div', { class: 'row', style: 'justify-content:end;margin-bottom:.5rem' }, h('select', { style: 'width:auto', onchange: (e) => { setLang(e.target.value); boot(); } }, [['ar', 'العربية'], ['en', 'English']].map(([v, l]) => h('option', { value: v, selected: v === getLang() }, l)))),
     h('form', { class: 'card', onsubmit: submit },
-      h('div', { class: 'brand' }, h('img', { src: '/assets/brand/logo-placeholder.svg', alt: '' }), h('div', {}, h('b', {}, 'المرساة الذهبية للتجارة العامة – UN'), h('small', { class: 'muted' }, 'Al Marsaa Al Thahabia General Trading – UN'))),
+      h('div', { class: 'brand' }, h('img', { src: '/assets/brand/logo.png', alt: '' }), h('div', {}, h('b', {}, 'المرساة الذهبية للتجارة العامة – UN'), h('small', { class: 'muted' }, 'Al Marsaa Al Thahabia General Trading – UN'))),
       h('h1', {}, t('login.title')), h('div', { class: 'fld' }, h('label', {}, t('login.user')), u), h('div', { class: 'fld' }, h('label', {}, t('login.pass')), p), cWrap,
       h('button', { class: 'btn pri', style: 'width:100%' }, t('login.submit'))));
 }

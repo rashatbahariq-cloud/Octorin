@@ -4,7 +4,7 @@ Ordered by how much they matter before go-live. "Not tested" means exactly that 
 
 ## Must resolve before production
 1. **No user-acceptance testing, load test or penetration test has been done.** The system has automated tests and browser checks only.
-2. **Open business decisions** (contract model, prices, limits, station data, logo, OTP channel…) — see `PENDING_DECISIONS.md`. Until they are answered the system cannot run a real day of operations. The demo data must never reach production (`seed-demo` refuses under `NODE_ENV=production`).
+2. **Open business decisions** (contract model, prices, limits, station data, OTP channel…) — see `PENDING_DECISIONS.md`. Until they are answered the system cannot run a real day of operations. The demo data must never reach production (`seed-demo` refuses under `NODE_ENV=production`).
 3. **Offline client path is verified in desktop Chromium only.** Server side (signing, verification, conflicts, idempotency) is tested. In a browser (`tests/e2e/offline-fill.cjs`) I drove: PIN vault setup, permit download, no plaintext permits in IndexedDB, network cut, offline fill queued in the outbox, reconnect, automatic sync (outbox drained, server holds the operation awaiting driver confirmation). **Not** verified: real phones, iOS Safari, permit refresh edge cases, long offline periods, low storage. Treat offline as *beta* until field-tested on the actual devices.
 4. **Camera QR scanning** uses the browser `BarcodeDetector` with a manual-code fallback; it was not exercised on real devices. iOS Safari support for `BarcodeDetector` is limited, so manual entry (or a scanner library) may be needed on iPhones.
 5. **Translations are machine-generated** for fr/es/ru/zh and need native review (financial/legal wording especially).

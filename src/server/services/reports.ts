@@ -215,7 +215,7 @@ export function toCsv(res: ReportResult, lang: 'ar' | 'en'): string {
   return '﻿' + head + '\r\n' + body + '\r\n';
 }
 
-/** Printable A4 HTML with the company header. The logo slot loads /brand/logo.* if the company drops an official file in; no logo is invented. */
+/** Printable A4 HTML with the company header. The logo is the company's own file (public/assets/brand/logo.png). */
 export function toHtml(res: ReportResult, lang: 'ar' | 'en', who: string, reportNo?: string): string {
   const rtl = lang === 'ar';
   const title = rtl ? res.titleAr : res.titleEn;
@@ -227,7 +227,7 @@ export function toHtml(res: ReportResult, lang: 'ar' | 'en', who: string, report
 <style>
 @page{size:A4 landscape;margin:14mm}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#0b1b3a;margin:0;font-size:11px}
 .hd{display:flex;align-items:center;gap:14px;border-bottom:3px solid #b8964a;padding-bottom:10px;margin-bottom:12px}
-.logo{width:64px;height:64px;border:1px dashed #b8964a;display:flex;align-items:center;justify-content:center;font-size:9px;color:#8a6d2b;text-align:center}
+.logo{width:64px;height:72px;display:flex;align-items:center;justify-content:center}
 .logo img{max-width:100%;max-height:100%}
 h1{font-size:15px;margin:0;color:#0b2a5b}.sub{color:#555;font-size:11px}.meta{margin-inline-start:auto;text-align:${rtl ? 'left' : 'right'};font-size:10px;color:#444}
 table{border-collapse:collapse;width:100%}th{background:#0b2a5b;color:#fff;padding:5px 6px;font-size:10px;text-align:start}td{padding:4px 6px;border-bottom:1px solid #d9dde6}
@@ -235,7 +235,7 @@ td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}tr:nth-child(even) td
 .sig{display:flex;gap:30px;margin-top:34px}.sig div{flex:1;border-top:1px solid #333;padding-top:4px;font-size:10px;color:#444}
 .draft{color:#a33;font-weight:700}.foot{margin-top:10px;font-size:9px;color:#777}
 </style></head><body>
-<div class="hd"><div class="logo"><img src="/brand/logo.svg" onerror="this.parentNode.textContent='${rtl ? 'مكان الشعار' : 'LOGO'}'" alt=""></div>
+<div class="hd"><div class="logo"><img src="/assets/brand/logo.png" alt=""></div>
 <div><h1>المرساة الذهبية للتجارة العامة – UN</h1><div class="sub">Al Marsaa Al Thahabia General Trading – UN</div><div class="sub"><b>${esc(title)}</b></div></div>
 <div class="meta">${reportNo ? `${rtl ? 'رقم التقرير' : 'Report no.'}: <b>${esc(reportNo)}</b>` : `<span class="draft">${rtl ? 'نسخة غير رسمية (غير مُصدرة)' : 'UNOFFICIAL COPY (not issued)'}</span>`}<br>
 ${rtl ? 'الفترة' : 'Period'}: ${esc(res.params.from)} → ${esc(res.params.to)}<br>${rtl ? 'أُعد بواسطة' : 'Prepared by'}: ${esc(who)}<br>${esc(res.generatedAt)}<br>${esc(res.scopeNote)}</div></div>

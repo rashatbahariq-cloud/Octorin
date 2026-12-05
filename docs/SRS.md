@@ -59,4 +59,4 @@
 | N5 | Accessibility / mobile | 🟡 | responsive checked; no formal accessibility audit |
 
 ## 4. Out of scope / not decided
-See `PENDING_DECISIONS.md`: contract model per station, real prices and limits, official logo, SMS provider, station addresses/coordinates/pump and tank data, official report list confirmation.
+See `PENDING_DECISIONS.md`: contract model per station, real prices and limits, SMS provider, station addresses/coordinates/pump and tank data, official report list confirmation.
