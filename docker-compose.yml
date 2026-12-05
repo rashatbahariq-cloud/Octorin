@@ -1,0 +1,35 @@
+# Production-style stack: PostgreSQL + the app + Caddy (automatic HTTPS).
+# 1) ./scripts/init-env.sh   (creates .env with fresh random secrets; never commit it)
+# 2) docker compose up -d --build
+# 3) docker compose exec -e BOOTSTRAP_ADMIN_PASSWORD='<temporary>' app npm run cli -- bootstrap-admin <user> "<Full Name>"
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fuel
+      POSTGRES_USER: fuel
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run scripts/init-env.sh}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U fuel -d fuel"], interval: 10s, retries: 6 }
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://fuel:${DB_PASSWORD}@db:5432/fuel
+      APP_SECRET: ${APP_SECRET:?}
+      ATTACHMENT_KEY: ${ATTACHMENT_KEY:?}
+      OFFLINE_SIGNING_KEY_PEM_B64: ${OFFLINE_SIGNING_KEY_PEM_B64:?}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Baghdad}
+      MFA_ENFORCE: ${MFA_ENFORCE:-true}
+    expose: ["8080"]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment: { SITE_ADDRESS: "${SITE_ADDRESS:-localhost}" }
+    volumes: [./deploy/Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data]
+volumes: { pgdata: {}, caddy_data: {} }

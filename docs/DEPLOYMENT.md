@@ -2,6 +2,14 @@
 
 > The embedded database (PGlite, used when `DATABASE_URL` is absent) is for **evaluation only**. Production uses PostgreSQL.
 
+## 0. Fastest path: Docker Compose
+```bash
+./scripts/init-env.sh fuel.example.com     # writes .env with fresh random secrets (git-ignored)
+docker compose up -d --build                # PostgreSQL + app + Caddy (automatic HTTPS)
+docker compose exec -e BOOTSTRAP_ADMIN_PASSWORD='<temporary>' app npm run cli -- bootstrap-admin <user> "<Full Name>"
+```
+Back up `.env` (especially `ATTACHMENT_KEY` and the signing key) to a separate secure location. The rest of this document explains the manual route and operations.
+
 ## 1. Requirements
 - Linux server, Node.js 22+, PostgreSQL 14+ (tested on 16), a reverse proxy with a TLS certificate (Caddy / nginx).
 - A domain name and HTTPS. The service workers, camera access and WebCrypto all require HTTPS.
@@ -15,6 +23,7 @@
 | `APP_SECRET` | yes | ≥ 32 random bytes (hex). `openssl rand -hex 32` |
 | `ATTACHMENT_KEY` | yes | 32 bytes hex (AES-256-GCM key for evidence files). **Back it up separately — losing it makes stored photos unreadable** |
 | `OFFLINE_SIGNING_KEY_PEM` | yes | ECDSA P-256 private key (PKCS#8 PEM) that signs offline permits. Generate: `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256` |
+| `OFFLINE_SIGNING_KEY_PEM_B64` | alternative | same key, base64-encoded (used by docker-compose; avoids multi-line values) |
 | `PORT` | no | default 8080 |
 | `HOST` | no | default 0.0.0.0 (bind to 127.0.0.1 when behind a proxy on the same machine) |
 | `DATA_DIR` | no | where development keys/PGlite live (not used for secrets in production) |

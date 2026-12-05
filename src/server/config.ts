@@ -34,7 +34,7 @@ export function loadConfig(over: Partial<Config> = {}): Config {
     production,
     enforceMfa: process.env.MFA_ENFORCE !== 'false',
     appSecret,
-    offlineKeyPem: process.env.OFFLINE_SIGNING_KEY_PEM,
+    offlineKeyPem: process.env.OFFLINE_SIGNING_KEY_PEM ?? (process.env.OFFLINE_SIGNING_KEY_PEM_B64 ? Buffer.from(process.env.OFFLINE_SIGNING_KEY_PEM_B64, 'base64').toString('utf8') : undefined),
     attachmentKey: Buffer.from(attHex, 'hex').subarray(0, 32),
     timezone: process.env.APP_TIMEZONE ?? 'Asia/Baghdad',
     ...over,
