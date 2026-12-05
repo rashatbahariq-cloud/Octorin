@@ -31,7 +31,36 @@ export async function vehicles({ api, t, can, lang }) {
     modal(t('v.add'), f.el, [{ label: t('common.save'), cls: 'pri', run: async () => { const x = await guard(() => api.post('/api/vehicles', f.values()), t('common.saved')); if (x) { load(); return true; } return false; } }, { label: t('common.cancel') }]);
   }
   await load();
-  return h('div', {}, h('div', { class: 'row sb' }, h('h1', {}, t('nav.vehicles')), can('master.write') ? h('button', { class: 'btn gold', onclick: add }, '+ ', t('v.add')) : null),
+  const COLS = ['plate', 'vin', 'fuel', 'governorate', 'type', 'tank', 'perFill', 'daily', 'monthly', 'costCenter'];
+  function parseCsv(text) {
+    const rows = []; let row = [], cur = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === ',' || ch === ';') { row.push(cur); cur = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); cur = ''; if (row.some((c) => c.trim())) rows.push(row); row = []; }
+      else cur += ch;
+    }
+    row.push(cur); if (row.some((c) => c.trim())) rows.push(row);
+    return rows;
+  }
+  function importCsv() {
+    const file = h('input', { type: 'file', accept: '.csv,text/csv' }), report = h('div', {}); let rows = null;
+    const tpl = h('a', { class: 'btn sm', download: 'vehicles-template.csv', href: 'data:text/csv;charset=utf-8,' + encodeURIComponent(COLS.join(',') + '\nABC-1234,,DIESEL,KRB,truck,200,150,300,3000,CC-01\n') }, t('imp.template'));
+    file.addEventListener('change', async () => {
+      const text = (await file.files[0].text()).replace(/^\uFEFF/, ''); const all = parseCsv(text); const head = all[0].map((x) => x.trim());
+      if (!COLS.every((c) => head.includes(c))) { report.replaceChildren(h('p', { class: 'bad' }, t('imp.badHeader', { cols: COLS.join(', ') }))); rows = null; return; }
+      rows = all.slice(1).map((r) => Object.fromEntries(head.map((c, i) => [c, (r[i] ?? '').trim()])));
+      const res = await guard(() => api.post('/api/vehicles/import', { rows, dryRun: true })); if (!res) return;
+      report.replaceChildren(res.ok ? h('p', {}, badge(t('imp.ok', { n: res.valid }), 'ok')) : h('div', {}, h('p', { class: 'bad' }, t('imp.problems', { n: res.problems.length })),
+        table([{ label: t('imp.line'), num: true, render: (r) => String(r.line) }, { label: t('f.plate'), render: (r) => h('span', { class: 'ltr' }, r.plate) }, { label: t('imp.error'), render: (r) => t('imp.' + r.error) }], res.problems)));
+      if (!res.ok) rows = null;
+    });
+    modal(t('imp.title'), h('div', {}, h('p', { class: 'muted' }, t('imp.help', { cols: COLS.join(', ') })), tpl, h('div', { style: 'margin:.6rem 0' }, file), report),
+      [{ label: t('imp.run'), cls: 'pri', run: async () => { if (!rows) { return false; } const res = await guard(() => api.post('/api/vehicles/import', { rows, dryRun: false }), t('common.saved')); if (res && res.ok) { load(); return true; } return false; } }, { label: t('common.cancel') }]);
+  }
+  return h('div', {}, h('div', { class: 'row sb' }, h('h1', {}, t('nav.vehicles')), can('master.write') ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: importCsv }, t('imp.title')), h('button', { class: 'btn gold', onclick: add }, '+ ', t('v.add'))) : null),
     h('div', { style: 'max-width:260px;margin-bottom:.8rem' }, h('input', { placeholder: t('f.plate'), dir: 'ltr', oninput: (e) => { clearTimeout(e.target._t); e.target._t = setTimeout(() => { q = e.target.value; load(); }, 300); } })), out);
 }
 

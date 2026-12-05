@@ -143,6 +143,7 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
   route('PUT', '/api/pumps/:id/status', 'master.write', (r, u) => mst.setPumpStatus(db, u, uuid((r.params as any).id, 'id'), oneOf(body(r).status, 'status', ['active', 'maintenance', 'inactive'] as const)));
   route('POST', '/api/tanks', 'master.write', (r, u) => { const b = body(r); return mst.createTank(db, u, { stationId: uuid(b.stationId, 'stationId'), fuelTypeId: uuid(b.fuelTypeId, 'fuelTypeId'), tankNo: str(b.tankNo, 'tankNo', { max: 40 }), capacityLiters: b.capacityLiters, currentLevelLiters: b.currentLevelLiters }); });
 
+  route('POST', '/api/vehicles/import', 'master.write', (r, u) => { const b = body(r); if (!Array.isArray(b.rows)) throw E(400, 'VALIDATION', 'rows must be an array'); return mst.importVehicles(db, u, b.rows, b.dryRun !== false); });
   route('GET', '/api/vehicles', 'master.read', (r, u) => mst.listVehicles(db, u, qs(r).q));
   route('POST', '/api/vehicles', 'master.write', (r, u) => {
     const b = body(r);

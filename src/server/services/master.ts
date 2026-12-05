@@ -1,4 +1,4 @@
-import type { Db } from '../db.ts';
+import type { Db, Tx } from '../db.ts';
 import { audit, type Ctx } from '../audit.ts';
 import { E } from '../errors.ts';
 import { randomToken } from '../crypto.ts';
@@ -93,19 +93,59 @@ export interface VehicleInput {
   currentOdometer?: string; isDemo?: boolean;
 }
 
+async function insertVehicle(t: Tx, u: AuthUser, i: VehicleInput) {
+  const dup = await t.query('SELECT 1 FROM vehicles WHERE upper(plate_no)=upper($1) OR ($2::text IS NOT NULL AND upper(vin)=upper($2))', [i.plateNo, i.vin ?? null]);
+  if (dup.rowCount) throw E(409, 'VEHICLE_EXISTS', 'Plate or VIN already registered');
+  const r = (await t.query<any>(
+    `INSERT INTO vehicles (plate_no, vin, home_governorate_id, cost_center, org_unit, vehicle_type, make, model, year, fuel_type_id, tank_capacity_liters,
+       per_fill_limit_liters, daily_limit_liters, monthly_limit_liters, qr_token, current_odometer, is_demo, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
+    [i.plateNo, i.vin ?? null, i.homeGovernorateId ?? null, i.costCenter ?? null, i.orgUnit ?? null, i.vehicleType ?? null, i.make ?? null, i.model ?? null,
+      i.year ?? null, i.fuelTypeId, i.tankCapacityLiters ?? null, i.perFillLimitLiters ?? null, i.dailyLimitLiters ?? null, i.monthlyLimitLiters ?? null,
+      'Q' + randomToken(18), i.currentOdometer ?? null, i.isDemo ?? false, u.id])).rows[0];
+  await audit(t, ctxOf(u), 'vehicle.create', 'vehicle', r.id, { plate: i.plateNo });
+  return r;
+}
+
 export async function createVehicle(db: Db, u: AuthUser, i: VehicleInput) {
+  return db.tx((t) => insertVehicle(t, u, i));
+}
+
+export interface VehicleImportRow { plate?: string; vin?: string; fuel?: string; governorate?: string; type?: string; tank?: string; perFill?: string; daily?: string; monthly?: string; costCenter?: string }
+
+/** Bulk import (all-or-nothing). dryRun validates every row and reports problems per line without writing anything. */
+export async function importVehicles(db: Db, u: AuthUser, rows: VehicleImportRow[], dryRun: boolean) {
+  if (!rows.length) throw E(400, 'VALIDATION', 'No rows');
+  if (rows.length > 500) throw E(400, 'IMPORT_TOO_LARGE', 'At most 500 rows per import');
   return db.tx(async (t) => {
-    const dup = await t.query('SELECT 1 FROM vehicles WHERE upper(plate_no)=upper($1) OR ($2::text IS NOT NULL AND upper(vin)=upper($2))', [i.plateNo, i.vin ?? null]);
-    if (dup.rowCount) throw E(409, 'VEHICLE_EXISTS', 'Plate or VIN already registered');
-    const r = (await t.query<any>(
-      `INSERT INTO vehicles (plate_no, vin, home_governorate_id, cost_center, org_unit, vehicle_type, make, model, year, fuel_type_id, tank_capacity_liters,
-         per_fill_limit_liters, daily_limit_liters, monthly_limit_liters, qr_token, current_odometer, is_demo, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
-      [i.plateNo, i.vin ?? null, i.homeGovernorateId ?? null, i.costCenter ?? null, i.orgUnit ?? null, i.vehicleType ?? null, i.make ?? null, i.model ?? null,
-        i.year ?? null, i.fuelTypeId, i.tankCapacityLiters ?? null, i.perFillLimitLiters ?? null, i.dailyLimitLiters ?? null, i.monthlyLimitLiters ?? null,
-        'Q' + randomToken(18), i.currentOdometer ?? null, i.isDemo ?? false, u.id])).rows[0];
-    await audit(t, ctxOf(u), 'vehicle.create', 'vehicle', r.id, { plate: i.plateNo });
-    return r;
+    const fuels = new Map((await t.query<any>('SELECT code, id FROM fuel_types')).rows.map((r: any) => [r.code.toUpperCase(), r.id]));
+    const govs = new Map((await t.query<any>('SELECT code, id FROM governorates')).rows.map((r: any) => [r.code.toUpperCase(), r.id]));
+    const dec = (v: unknown) => (v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim());
+    const isDec = (v?: string) => v === undefined || /^\d{1,9}(\.\d{1,3})?$/.test(v);
+    const problems: { line: number; plate: string; error: string }[] = [];
+    const seen = new Set<string>(), seenVin = new Set<string>();
+    const ready: VehicleInput[] = [], lineOf = new Map<VehicleInput, number>();
+    rows.forEach((r, idx) => {
+      const line = idx + 2, plate = String(r.plate ?? '').trim(), bad = (error: string) => problems.push({ line, plate, error });
+      if (!plate || plate.length > 40) return bad('PLATE_INVALID');
+      if (seen.has(plate.toUpperCase())) return bad('DUPLICATE_IN_FILE'); seen.add(plate.toUpperCase());
+      const vin = dec(r.vin); if (vin) { if (seenVin.has(vin.toUpperCase())) return bad('DUPLICATE_IN_FILE'); seenVin.add(vin.toUpperCase()); }
+      const fuel = fuels.get(String(r.fuel ?? '').trim().toUpperCase()); if (!fuel) return bad('FUEL_UNKNOWN');
+      const gcode = dec(r.governorate); const gov = gcode ? govs.get(gcode.toUpperCase()) : undefined; if (gcode && !gov) return bad('GOVERNORATE_UNKNOWN');
+      const [tank, perFill, daily, monthly] = [dec(r.tank), dec(r.perFill), dec(r.daily), dec(r.monthly)];
+      if (![tank, perFill, daily, monthly].every(isDec)) return bad('NUMBER_INVALID');
+      const item = { plateNo: plate, vin, homeGovernorateId: gov, costCenter: dec(r.costCenter), vehicleType: dec(r.type), fuelTypeId: fuel, tankCapacityLiters: tank, perFillLimitLiters: perFill, dailyLimitLiters: daily, monthlyLimitLiters: monthly } as VehicleInput; lineOf.set(item, line); ready.push(item);
+    });
+    for (const v of ready) {
+      const dup = await t.query('SELECT 1 FROM vehicles WHERE upper(plate_no)=upper($1) OR ($2::text IS NOT NULL AND upper(vin)=upper($2))', [v.plateNo, v.vin ?? null]);
+      if (dup.rowCount) problems.push({ line: lineOf.get(v)!, plate: v.plateNo, error: 'VEHICLE_EXISTS' });
+    }
+    problems.sort((a, b) => a.line - b.line);
+    if (problems.length) return { ok: false, imported: 0, problems };
+    if (dryRun) return { ok: true, dryRun: true, imported: 0, valid: ready.length, problems: [] };
+    for (const v of ready) await insertVehicle(t, u, v);
+    await audit(t, ctxOf(u), 'vehicle.import', 'vehicle', undefined, { count: ready.length });
+    return { ok: true, dryRun: false, imported: ready.length, problems: [] };
   });
 }
 

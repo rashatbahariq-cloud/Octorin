@@ -26,6 +26,7 @@
 | F17 | Alert engine (15 online rules + 19 offline/sync reasons); neutral wording | ✅ | alerts asserted in several scenario tests; every rule code has an ar/en label (checked by `i18n` tests) |
 | F18 | Disputes: driver raises, accountant decides, different manager approves | ✅ | `dispute: driver raises…` |
 | F19 | Shifts and handover | ✅ | `shifts: one open shift per employee…`; enforcement for fueling is an admin setting `require_open_shift` (default off) — `require_open_shift…` test |
+| F27 | Bulk vehicle import from CSV (dry run, all-or-nothing, ≤ 500 rows, audited) | ✅ | `vehicle import: dry run writes nothing…` + browser check |
 | F26 | Admin-editable role permission matrix (System Admin only, audited, immediate; super_admin/driver locked) | ✅ | `role matrix: only roles.manage…` |
 | F20 | 18 reports, printable/exportable, company header, role scope | ✅ | `there are 18 official reports…`, `report content matches the ledger…`, `reports respect role scope…` |
 | F21 | Dashboards by role, with filters | 🟡 | verified in a browser; numbers come from ledgers/wallets on the server |

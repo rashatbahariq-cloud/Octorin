@@ -2,7 +2,7 @@
 
 ## Phase 1 — before the pilot (blocking)
 - Answer `PENDING_DECISIONS.md` items A–D; load real master data (stations, pumps, tanks, fleet, drivers).
-- **Bulk import** (CSV/Excel) with validation for vehicles, drivers, authorizations; QR label sheet printing.
+- **Bulk import**: vehicles from CSV is done (*Vehicles → Import*). Still to do: drivers, driver authorizations, Excel files; QR label sheet printing.
 - Field test on the real phones at one station (Karbala suggested): QR scanning, offline vault/outbox, permit refresh, auto-sync, battery/storage.
 - User-acceptance test with station staff, accountants and managers; fix findings.
 - Dedicated tests for the gaps listed in `TEST_RESULTS.md` §4 (MFA enrolment, lockout, rate limiter, attachment authorization, visitor permits, shifts, three-way reconciliation).
