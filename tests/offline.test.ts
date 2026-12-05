@@ -153,3 +153,69 @@ test('OTP: three wrong attempts lock the challenge and raise an alert', async ()
   assert.equal((await q(`SELECT count(*)::int n FROM alerts WHERE transaction_id=$1 AND rule_code='OTP_FAILED'`, [txId]))[0].n, 1);
   assert.notEqual((await q('SELECT status FROM fuel_transactions WHERE id=$1', [txId]))[0].status, 'approved');
 });
+
+// Scenario 16 — two devices that never saw each other's offline activity sync the same vehicle's fills.
+test('two devices: the same physical fill recorded twice becomes one transaction + a conflict; combined fills over the daily limit are flagged', async () => {
+  const devA = 'dev-krb-twin-A', devB = 'dev-krb-twin-B';
+  const wA = await login(c, 'demo_krb_w1', devA);
+  const wB = await login(c, 'demo_krb_w2', devB);
+  const pump = (await wA.call('GET', '/api/pumps')).body.find((p: any) => p.fuel_code === 'GASOLINE_IMPROVED');
+  const permA = await issue(devA, { maxUses: 3, maxLiters: '60' });
+  const permB = await issue(devB, { maxUses: 3, maxLiters: '60' });
+  assert.equal(permA.status, 200, JSON.stringify(permA.body));
+  assert.equal(permB.status, 200, JSON.stringify(permB.body));
+
+  // Part 1 — both phones recorded the SAME dispensing event (same pump, same meter movement).
+  const a1 = item(permA.body.payload.auth_no, pump.id, 3000, 20);
+  const b1 = item(permB.body.payload.auth_no, pump.id, 3000, 20);
+  const rA = await wA.call('POST', '/api/sync', { items: [a1] });
+  const rB = await wB.call('POST', '/api/sync', { items: [b1] });
+  assert.equal(rA.body.results[0].status, 'accepted', JSON.stringify(rA.body));
+  assert.equal(rB.body.results[0].status, 'conflict', JSON.stringify(rB.body));
+  assert.equal(rB.body.results[0].reason, 'DUPLICATE_FILL');
+  assert.equal((await q(`SELECT count(*)::int n FROM fuel_transactions WHERE pump_id=$1 AND pump_before=3000 AND pump_after=3020`, [pump.id]))[0].n, 1, 'only one transaction exists for the physical fill');
+  assert.equal((await q('SELECT count(*)::int n FROM fuel_transactions WHERE id=$1', [b1.clientUuid]))[0].n, 0, 'the second device never created a transaction');
+  const cf = await q(`SELECT id, status FROM sync_conflicts WHERE auth_no=$1 AND reason='DUPLICATE_FILL'`, [permB.body.payload.auth_no]);
+  assert.equal(cf.length, 1); assert.equal(cf[0].status, 'open');
+  assert.ok((await q(`SELECT 1 FROM alerts WHERE rule_code='OFFLINE_DUPLICATE_FILL'`)).length >= 1, 'a human is alerted');
+  assert.equal((await q(`SELECT uses_count FROM offline_authorizations WHERE auth_no=$1`, [permB.body.payload.auth_no]))[0].uses_count, 0, 'a conflict does not consume the permit');
+
+  // A human reviews and closes the conflict with a note; it can only be resolved once.
+  const ops = await login(c, 'demo_ops');
+  const res = await ops.call('POST', `/api/sync/conflicts/${cf[0].id}/resolve`, { resolution: 'Same fill recorded on both phones; kept device A record.' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal((await ops.call('POST', `/api/sync/conflicts/${cf[0].id}/resolve`, { resolution: 'again, should fail' })).status, 404);
+
+  // Part 2 — two DIFFERENT fills (non-overlapping meter ranges) whose total exceeds the vehicle's daily limit (100 L).
+  const a2 = item(permA.body.payload.auth_no, pump.id, 5000, 55);
+  const b2 = item(permB.body.payload.auth_no, pump.id, 5055, 55);
+  const sA = await wA.call('POST', '/api/sync', { items: [a2] });
+  const sB = await wB.call('POST', '/api/sync', { items: [b2] });
+  assert.equal(sA.body.results[0].status, 'accepted', JSON.stringify(sA.body));
+  assert.equal(sB.body.results[0].status, 'accepted', JSON.stringify(sB.body));
+  const flagged = await q(`SELECT DISTINCT transaction_id FROM alerts WHERE rule_code='OFFLINE_DAILY_LIMIT' AND transaction_id = ANY($1::uuid[])`, [[a2.clientUuid, b2.clientUuid]]);
+  assert.ok(flagged.length >= 1, 'combined consumption over the daily limit is flagged for review');
+  // nothing is posted to the ledger until each driver confirms
+  assert.equal((await q(`SELECT count(*)::int n FROM fuel_ledger WHERE transaction_id = ANY($1::uuid[])`, [[a2.clientUuid, b2.clientUuid]]))[0].n, 0);
+});
+
+test('permit management: operations manager can list and revoke issued permits; station workers cannot', async () => {
+  const dev = 'dev-krb-permit-list';
+  await login(c, 'demo_krb_w1', dev);               // registers the device
+  const iss = await issue(dev, { maxUses: 2 });
+  assert.equal(iss.status, 200, JSON.stringify(iss.body));
+
+  const ops = await login(c, 'demo_ops');
+  const list = await ops.call('GET', '/api/offline/authorizations');
+  assert.equal(list.status, 200, JSON.stringify(list.body));
+  const row = list.body.find((r: any) => r.auth_no === iss.body.payload.auth_no);
+  assert.ok(row, 'issued permit is listed');
+  assert.equal(row.plate_no, krbVeh().plate); assert.equal(row.status, 'active'); assert.equal(row.uses_count, 0);
+  assert.equal(row.signature, undefined, 'the signed blob is not exposed in the management list');
+
+  const worker = await login(c, 'demo_krb_w1', dev);
+  assert.equal((await worker.call('GET', '/api/offline/authorizations')).status, 403);
+
+  assert.equal((await ops.call('POST', `/api/offline/${row.id}/revoke`)).status, 200);
+  assert.equal((await ops.call('GET', '/api/offline/authorizations')).body.find((r: any) => r.id === row.id).status, 'revoked');
+});

@@ -64,6 +64,16 @@ export async function listDeviceAuths(db: Db, u: AuthUser) {
     `SELECT payload, signature, uses_count, status FROM offline_authorizations WHERE device_id=$1 AND status='active' AND valid_to > now()`, [u.deviceId])).rows;
 }
 
+/** Management view of issued permits (device-side listing is listDeviceAuths). */
+export async function listOfflineAuths(db: Db) {
+  return (await db.query<any>(
+    `SELECT a.id, a.auth_no, a.status, a.valid_from, a.valid_to, a.max_liters, a.max_uses, a.uses_count, a.liters_used, a.created_at,
+            v.plate_no, d.label device_label, d.device_uid, s.code station_code, f.code fuel_code
+     FROM offline_authorizations a JOIN vehicles v ON v.id=a.vehicle_id JOIN devices d ON d.id=a.device_id
+       JOIN stations s ON s.id=a.station_id JOIN fuel_types f ON f.id=a.fuel_type_id
+     ORDER BY a.created_at DESC LIMIT 300`)).rows;
+}
+
 export async function revokeOfflineAuth(db: Db, u: AuthUser, id: string) {
   return db.tx(async (t) => {
     const r = await t.query(`UPDATE offline_authorizations SET status='revoked' WHERE id=$1 AND status='active' RETURNING id`, [id]);

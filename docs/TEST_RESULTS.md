@@ -1,0 +1,69 @@
+# Test results
+
+Run date: 2026-12-05/06 · Node 22 · TypeScript typecheck: **clean** (`npm run typecheck`).
+
+| Suite | Engine | Result |
+|---|---|---|
+| `npm test` (41 tests, `tests/*.test.ts`) | embedded PostgreSQL (PGlite) | **41 / 41 pass** |
+| `TEST_DATABASE_URL=… npm test` (same 41 tests) | **PostgreSQL 16.15** | **41 / 41 pass** |
+| Browser tests `tests/e2e/*.cjs` (Playwright/Chromium) | PGlite dev server | pass (details below) |
+| Backup / restore drill (`scripts/*.sh`) | PostgreSQL 16.15 | pass (see `BACKUP_AND_RESTORE.md`) |
+
+Reproduce: see `README.md`. The seeded data is **DEMO** data only.
+
+## 1. The 16 required scenarios
+| # | Scenario | Test | Result |
+|---|---|---|---|
+| 1 | Normal fueling online | `normal online fill: authorize → confirm → driver sees OTP → verify → ledger + wallet`; also run through the real UI (station worker + driver phone): wallet 5,000,000 → 4,985,000, reservation released | ✅ |
+| 2 | Connection lost **before** the operation | `offline permit is signed, device-bound; sync is accepted…` — the station works from a signed permit; browser: app shell reloads with the network cut (`offline-reload.cjs`) | ✅ server · 🟡 client (the PIN-vault/IndexedDB outbox path was not driven end-to-end in a browser) |
+| 3 | Connection lost **during** the operation | `connection cut during fueling: unconfirmed authorization expires and the reservation is released` | ✅ |
+| 4 | Connection returns after an authorized offline operation | same offline test: sync accepted → driver retro-confirmation → posted with `connectivity=offline_synced` | ✅ |
+| 5 | The same operation sent twice | `duplicate submit is idempotent`; offline replay returns `duplicate`, one record only | ✅ |
+| 6 | Offline permit expired | `expired permit, exhausted permit and wrong device are rejected into the conflict queue` | ✅ |
+| 7 | Exceeding the vehicle limit | `limits: per-fill and daily caps are enforced server-side` | ✅ |
+| 8 | Pump-reading difference | `pump meter variance holds the transaction for review; exception needs an authorised approver` | ✅ |
+| 9 | Vehicle fuels in another governorate | `out-of-governorate fill produces an info alert and appears in clearing` | ✅ |
+| 10 | Unauthorized driver | `unauthorized driver cannot fuel a vehicle (QR alone is not enough)` | ✅ |
+| 11 | Fuel price change | `price change never alters past transactions (price snapshot)` | ✅ |
+| 12 | Cycle closure with remaining balance | `operational cycle closure requires documented disposition of remaining balances` | ✅ |
+| 13 | Dispute on a transaction | `dispute: driver raises, accountant decides, a different manager approves; correction is a reversal entry` | ✅ |
+| 14 | User disabled | `disabled user: live session is revoked immediately` (+ `revoked device…`) | ✅ |
+| 15 | User approves their own operation | `self-approval and unauthorized approvals are blocked` | ✅ |
+| 16 | Sync conflict from two devices | `two devices: the same physical fill recorded twice becomes one transaction + a conflict; combined fills over the daily limit are flagged` — added after finding that this scenario had **no** dedicated test | ✅ |
+
+## 2. Required test categories
+| Category | Coverage | Honest status |
+|---|---|---|
+| Unit | time-zone helper, dictionary parity, decimal totals via reports | 🟡 thin — most logic is tested through the API |
+| Integration / API | every scenario runs through the real Fastify pipeline (`inject`): auth, permissions, validation, error mapping, DB | ✅ |
+| Database | append-only triggers, audit chain, constraints, **full suite on PostgreSQL 16** | ✅ |
+| Authorization | role scope, SoD, app separation, disabled user, revoked device, forbidden routes, **forced password change** (staff and driver) | ✅ (account-lockout and rate-limiter have no dedicated test) |
+| Offline / Sync | signed permits, forgery, revocation, expiry, exhaustion, device binding, replay, two-device conflict, connection cut, **permit issue/list/revoke** | ✅ server · 🟡 client |
+| Duplicate transaction | idempotent confirm, offline replay, duplicate meter movement, duplicate photo (`DUPLICATE_EVIDENCE` was observed live) | ✅ |
+| Financial reconciliation | report totals equal the ledger exactly; clearing; price snapshot; cycle closure | 🟡 the invoice/payment three-way reconciliation has light coverage |
+| Responsive | `tests/e2e/responsive.cjs`: all 24 staff screens × (390 px, 1366 px) and the driver app in 6 languages: no horizontal overflow, no console errors, no failed requests, no raw translation keys | ✅ (Chromium only; no real phones; no Safari/Firefox) |
+| Security | CSP/nosniff/framing headers, no inline scripts, ledger immutability, token/permission checks, forged/tampered permits, OTP lockout | 🟡 no penetration test, no dependency audit run, no fuzzing |
+
+## 3. Defects found and fixed *by testing* (not by inspection)
+| Found by | Defect | Fix |
+|---|---|---|
+| browser flow | After "Authorize" the station screen never advanced (state object overwritten) | order of spread fixed |
+| browser flow | Station workers got HTTP 403 loading their own open operations | route accepts `fuel.authorize` (still scoped to the worker's station) |
+| browser flow | Devices screen failed (HTTP 500, wrong column) | fixed |
+| browser flow | Literal text "null" rendered on several screens | `replaceChildren` guard |
+| browser flow | Top bar overflowed on phones (594 px at 390 px) | responsive rules |
+| PostgreSQL run at local midnight | Default "today" computed in UTC while days are bounded in Asia/Baghdad → dashboard and reports hid the first 3 hours of every day; reconciliation/clearing boundaries used the DB session zone | explicit business time zone everywhere; regression test |
+| code review of coverage | 49 server error codes (of 85) and 12 alert rules had no Arabic/English text (users would have seen raw codes / English) | translations + tests that discover the codes from the source |
+| offline browser test | Only a few files were precached, so unvisited screens would not load offline | all modules precached; test keeps the list complete |
+| browser test of the new permit screen | There was **no screen to issue offline permits** (server only) | `تصاريح العمل دون اتصال` screen (ops manager); `tests/e2e/offline-permits.cjs` |
+| design review | Docs claimed temporary passwords had to be changed, but nothing enforced it | `mustChangePassword` enforced server-side (403 `PASSWORD_CHANGE_REQUIRED`) + both UIs; `tests/password.test.ts`, `tests/e2e/password-change.cjs` |
+| backup drill | Two backups in the same second overwrote each other | unique file name + refuse to overwrite |
+
+## 4. Not tested (do not assume these work)
+- **Load / concurrency** at production scale (the design is far below PostgreSQL limits, but nothing was measured).
+- Real devices: iOS Safari, low-end Android, camera QR scanning (the `BarcodeDetector` path and manual fallback exist; scanning was not exercised).
+- The offline **client** end-to-end in a browser (PIN vault encryption, IndexedDB outbox, automatic sync on reconnect, permit refresh). Only shell caching and the server-side sync were tested.
+- MFA enrolment flow (tests run with `MFA_ENFORCE=false`).
+- Printing quality of reports on paper / browser PDF export; large report volumes.
+- Penetration testing, dependency vulnerability audit, backup of `ATTACHMENT_KEY`.
+- User-acceptance testing with the company's staff (required by the directive and **not done**).

@@ -1,4 +1,4 @@
-import { h, toast, errMsg, guard, sha256Hex, badge, table, modal } from '../lib/ui.js';
+import { h, toast, errMsg, guard, sha256Hex, badge, table, modal, sBadge, formEl } from '../lib/ui.js';
 import * as off from '../lib/offline.js';
 import { hasVault, wipe } from '../lib/vault.js';
 import { kv } from '../lib/idb.js';
@@ -80,4 +80,57 @@ export default async function ({ api, t }) {
   }
   await draw();
   return h('div', {}, h('h1', {}, t('nav.offline')), box);
+}
+
+/** Operations manager: issue and revoke signed offline permits (the device side lives in the default export). */
+export async function permits({ api, t, can, lang }) {
+  const out = h('div', {});
+  const eff = (r) => (r.status === 'active' && new Date(r.valid_to) < new Date() ? 'expired' : r.status);
+  async function load() {
+    const rows = await api.get('/api/offline/authorizations');
+    out.replaceChildren(table([
+      { label: t('op.authNo'), render: (r) => h('b', { class: 'ltr' }, r.auth_no) },
+      { label: t('f.plate'), render: (r) => h('span', { class: 'ltr' }, r.plate_no) },
+      { label: t('op.device'), render: (r) => r.device_label || r.device_uid },
+      { label: t('f.station'), key: 'station_code' }, { label: t('f.fuel'), key: 'fuel_code' },
+      { label: t('op.maxLiters'), num: true, render: (r) => num(r.max_liters) },
+      { label: t('op.uses'), render: (r) => `${r.uses_count}/${r.max_uses}` },
+      { label: t('f.to'), render: (r) => dt(r.valid_to) },
+      { label: t('f.status'), render: (r) => sBadge(eff(r)) },
+      { label: '', render: (r) => (r.status === 'active' && can('offline.revoke') ? h('button', { class: 'btn sm bad', onclick: async () => {
+        if (!confirm(t('op.revokeConfirm'))) return;
+        if (await guard(() => api.post(`/api/offline/${r.id}/revoke`), t('op.revoked'))) load();
+      } }, t('op.revoke')) : '') }], rows, { empty: t('common.none') }));
+  }
+  async function issue() {
+    const [devices, vehicles, stations, ref] = await Promise.all([api.get('/api/devices'), api.get('/api/vehicles'), api.get('/api/stations'), api.get('/api/ref')]);
+    const dev = devices.filter((d) => d.status === 'active');
+    if (!dev.length) return toast(t('op.noDevices'), 'bad');
+    const veh = vehicles.filter((v) => v.status === 'active');
+    const f = formEl([
+      { name: 'deviceUid', label: t('op.device'), type: 'select', required: true, options: dev.map((d) => ({ v: d.device_uid, l: `${d.label || d.device_uid}${d.last_user ? ' · ' + d.last_user : ''}` })) },
+      { name: 'vehicleId', label: t('op.vehicle'), type: 'select', required: true, options: veh.map((v) => ({ v: v.id, l: v.plate_no })) },
+      { name: 'driverId', label: t('op.driver'), type: 'select', required: true, options: [] },
+      { name: 'stationId', label: t('f.station'), type: 'select', required: true, options: stations.map((s) => ({ v: s.id, l: lang === 'ar' ? s.name_ar : s.name_en })) },
+      { name: 'maxLiters', label: t('op.maxLiters'), type: 'number', step: '0.01', required: true },
+      { name: 'maxUses', label: t('op.maxUses'), type: 'number', value: '1' },
+      { name: 'hours', label: t('op.hours'), type: 'number', value: '24' }]);
+    const loadDrivers = async () => {
+      const id = f.inputs.vehicleId.value; const sel = f.inputs.driverId;
+      const ds = id ? await api.get(`/api/vehicles/${id}/drivers`).catch(() => []) : [];
+      sel.replaceChildren(...(ds.length ? ds.map((d) => h('option', { value: d.id }, d.full_name)) : [h('option', { value: '' }, t('op.noDrivers'))]));
+    };
+    f.inputs.vehicleId.onchange = loadDrivers; await loadDrivers();
+    modal(t('op.issue'), f.el, [{ label: t('op.issue'), cls: 'pri', run: async () => {
+      const v = f.values(); const vv = veh.find((x) => x.id === v.vehicleId); const ft = ref.fuelTypes.find((x) => x.code === vv?.fuel_code);
+      if (!v.driverId || !ft) return toast(t('op.noDrivers'), 'bad');
+      const now = new Date(); const hrs = Math.min(168, Math.max(1, Number(v.hours || 24)));
+      const r = await guard(() => api.post('/api/offline/issue', { deviceUid: v.deviceUid, vehicleId: v.vehicleId, driverIds: [v.driverId], stationId: v.stationId, fuelTypeId: ft.id, maxLiters: v.maxLiters,
+        maxUses: Number(v.maxUses || 1), validFrom: now.toISOString(), validTo: new Date(now.getTime() + hrs * 3600e3).toISOString() }), t('op.issued'));
+      if (r) { load(); return true; } return false;
+    } }, { label: t('common.cancel') }]);
+  }
+  await load();
+  return h('div', {}, h('h1', {}, t('nav.permits')), h('p', { class: 'muted' }, t('op.help')),
+    can('offline.issue') ? h('div', { class: 'row', style: 'margin-bottom:.8rem' }, h('button', { class: 'btn pri', onclick: issue }, t('op.issue'))) : null, out);
 }

@@ -37,13 +37,26 @@ function topbar(logged) {
     logged ? h('button', { onclick: async () => { await api.post('/api/auth/logout').catch(() => {}); saveSession(APP, null); render(); } }, t('act.logout')) : null);
 }
 
+function pwView() {
+  const cur = h('input', { type: 'password', autocomplete: 'current-password', dir: 'ltr' }), nw = h('input', { type: 'password', autocomplete: 'new-password', dir: 'ltr' }), cf = h('input', { type: 'password', autocomplete: 'new-password', dir: 'ltr' });
+  const go = async (e) => {
+    e.preventDefault();
+    if (nw.value !== cf.value) return toast(t('pw.mismatch'), 'bad');
+    try { await api.post('/api/auth/password', { current: cur.value, next: nw.value }); saveSession(APP, { ...session(APP), mustChange: false }); toast(t('pw.done'), 'ok'); render(); }
+    catch (err) { toast(errMsg(err), 'bad'); }
+  };
+  const fld = (label, input) => h('div', { class: 'fld' }, h('label', {}, label), input);
+  return h('div', { class: 'login' }, h('form', { class: 'card', onsubmit: go }, h('h1', {}, t('pw.title')), h('p', {}, t('pw.help')),
+    fld(t('pw.current'), cur), fld(t('pw.new'), nw), fld(t('pw.confirm'), cf), h('button', { class: 'btn pri', style: 'width:100%' }, t('pw.save'))));
+}
+
 function loginView() {
   const u = h('input', { autocomplete: 'username', autocapitalize: 'none', dir: 'ltr' }), p = h('input', { type: 'password', autocomplete: 'current-password', dir: 'ltr' });
   const go = async (e) => {
     e?.preventDefault();
     try {
       const r = await api.post('/api/auth/login', { username: u.value.trim(), password: p.value, deviceUid: deviceUid(), app: 'driver', deviceLabel: navigator.userAgent.slice(0, 60) });
-      saveSession(APP, { token: r.token, user: r.user });
+      saveSession(APP, { token: r.token, user: r.user, mustChange: !!r.mustChangePassword });
       if (r.user.language && codes.includes(r.user.language) && !localStorage.getItem('mrs.lang.driver')) setLang(r.user.language);
       render();
     } catch (err) {
@@ -95,6 +108,7 @@ async function render() {
   clearInterval(timer);
   const s = session(APP);
   if (!s?.token) { root.replaceChildren(topbar(false), loginView()); return; }
+  if (s.mustChange) { root.replaceChildren(topbar(true), pwView()); return; }
   const box = h('main', { class: 'content' });
   const nav = h('nav', { class: 'row', style: 'padding:.6rem 1rem;background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:60px;z-index:10' },
     [['home', 'nav.home'], ['history', 'nav.history'], ['vehicles', 'nav.vehicles']].map(([k, key]) => h('button', { class: 'btn ' + (tab === k ? 'pri' : ''), onclick: () => { tab = k; render(); } }, t(key))));

@@ -76,6 +76,7 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
         const hdr = req.headers.authorization;
         const token = hdr?.startsWith('Bearer ') ? hdr.slice(7) : undefined;
         const u = await auth.authenticate(db, token);
+        if (u.mustChangePassword && !opts.allowEnroll) throw E(403, 'PASSWORD_CHANGE_REQUIRED', 'Change your temporary password first');
         if (u.scope === 'mfa_enroll' && !opts.allowEnroll) throw E(403, 'MFA_ENROLLMENT_REQUIRED', 'Complete two-factor enrollment first');
         const need = perm === null ? [] : Array.isArray(perm) ? perm : [perm];
         if (need.length && !need.some((p) => can(u, p))) throw E(403, 'FORBIDDEN', `Missing permission ${need.join(' | ')}`);
@@ -114,7 +115,7 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
   route('GET', '/api/auth/me', null, async (_r, u) => ({ ...(await db.tx((t) => auth.profile(t, u.id))), scope: u.scope }), { allowEnroll: true });
   route('POST', '/api/auth/mfa/enroll', null, (_r, u) => auth.mfaEnroll(db, u), { allowEnroll: true });
   route('POST', '/api/auth/mfa/confirm', null, async (r, u) => { await auth.mfaConfirm(db, cfg, u, str(body(r).code, 'code', { max: 10 })); return { ok: true }; }, { allowEnroll: true });
-  route('POST', '/api/auth/password', null, async (r, u) => { await auth.changePassword(db, u, str(body(r).current, 'current'), str(body(r).next, 'next')); return { ok: true }; });
+  route('POST', '/api/auth/password', null, async (r, u) => { await auth.changePassword(db, u, str(body(r).current, 'current'), str(body(r).next, 'next')); return { ok: true }; }, { allowEnroll: true });
   route('PUT', '/api/auth/language', null, async (r, u) => {
     const lang = oneOf(body(r).language, 'language', ['ar', 'en', 'fr', 'es', 'ru', 'zh'] as const);
     // Administrative accounts are limited to Arabic and English by requirement; drivers may use all six UN languages.
@@ -251,6 +252,7 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
     return off.issueOfflineAuth(db, signer, u, { vehicleId: uuid(b.vehicleId, 'vehicleId'), driverIds: (Array.isArray(b.driverIds) ? b.driverIds : []).map((x: any) => uuid(x, 'driverIds')), stationId: uuid(b.stationId, 'stationId'), fuelTypeId: uuid(b.fuelTypeId, 'fuelTypeId'),
       maxLiters: dec(b.maxLiters, 'maxLiters'), maxUses: Number(b.maxUses ?? 1), validFrom: date(b.validFrom, 'validFrom'), validTo: date(b.validTo, 'validTo'), deviceUid: str(b.deviceUid, 'deviceUid', { max: 100 }) });
   });
+  route('GET', '/api/offline/authorizations', ['offline.issue', 'offline.revoke'], () => off.listOfflineAuths(db));
   route('GET', '/api/offline/mine', 'offline.sync', (_r, u) => off.listDeviceAuths(db, u));
   route('POST', '/api/offline/:id/revoke', 'offline.revoke', (r, u) => off.revokeOfflineAuth(db, u, uuid((r.params as any).id, 'id')));
   route('POST', '/api/sync', 'offline.sync', async (r, u) => {

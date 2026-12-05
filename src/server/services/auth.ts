@@ -16,6 +16,8 @@ export interface AuthUser {
   deviceId: string | null;
   deviceUid: string | null;
   scope: 'full' | 'mfa_enroll';
+  /** Temporary password still in use: only change-password / me / logout are reachable until it is changed. */
+  mustChangePassword: boolean;
   app: 'staff' | 'driver';
   language: string;
 }
@@ -112,18 +114,18 @@ export async function login(db: Db, cfg: Config, input: LoginInput) {
       [u.id, dev.rows[0].id, sha256(token), scope, String(hours), input.ip ?? null, input.userAgent ?? null]);
     await t.query('UPDATE users SET failed_logins=0, locked_until=NULL WHERE id=$1', [u.id]);
     await audit(t, { ...ctx, userId: u.id, roles: roleRows.map((r) => r.code) }, 'auth.login', 'session', s.rows[0].id, { scope, app: input.app });
-    return { token, mfaEnrollRequired: scope === 'mfa_enroll', user: await profile(t, u.id) };
+    return { token, mfaEnrollRequired: scope === 'mfa_enroll', mustChangePassword: !!u.must_change_password, user: await profile(t, u.id) };
   });
 }
 
 export async function profile(t: Tx, userId: string) {
-  const u = (await t.query<any>('SELECT id, username, full_name, phone, preferred_language, station_id, governorate_id, mfa_enabled FROM users WHERE id=$1', [userId])).rows[0];
+  const u = (await t.query<any>('SELECT id, username, full_name, phone, preferred_language, station_id, governorate_id, mfa_enabled, must_change_password FROM users WHERE id=$1', [userId])).rows[0];
   const roles = (await t.query<any>('SELECT r.code, r.name_ar, r.name_en, r.app FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1', [userId])).rows;
   const perms = (await t.query<any>(
     'SELECT DISTINCT rp.permission FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id WHERE ur.user_id=$1', [userId])).rows.map((r) => r.permission);
   return {
     id: u.id, username: u.username, fullName: u.full_name, phone: u.phone, language: u.preferred_language,
-    stationId: u.station_id, governorateId: u.governorate_id, mfaEnabled: u.mfa_enabled, roles, permissions: perms,
+    stationId: u.station_id, governorateId: u.governorate_id, mfaEnabled: u.mfa_enabled, mustChangePassword: !!u.must_change_password, roles, permissions: perms,
   };
 }
 
@@ -144,7 +146,7 @@ export async function authenticate(db: Db, token: string | undefined): Promise<A
   return {
     id: s.id, username: s.username, fullName: s.full_name, roles: roles.map((x) => x.code),
     perms: new Set(perms.map((p) => p.permission)), stationId: s.station_id, governorateId: s.governorate_id,
-    sessionId: s.sid, deviceId: s.device_id, deviceUid: s.device_uid, scope: s.scope,
+    sessionId: s.sid, deviceId: s.device_id, deviceUid: s.device_uid, scope: s.scope, mustChangePassword: !!s.must_change_password,
     app: roles.some((x) => x.app === 'driver') && !roles.some((x) => x.app === 'staff') ? 'driver' : 'staff',
     language: s.preferred_language,
   };
@@ -179,6 +181,7 @@ export async function logout(db: Db, u: AuthUser) {
 
 export async function changePassword(db: Db, u: AuthUser, current: string, next: string) {
   if (next.length < 10) throw E(400, 'WEAK_PASSWORD', 'Password must be at least 10 characters');
+  if (next === current) throw E(400, 'PASSWORD_UNCHANGED', 'The new password must differ from the current one');
   const row = (await db.query<any>('SELECT password_hash FROM users WHERE id=$1', [u.id])).rows[0];
   if (!(await verifyPassword(current, row.password_hash))) throw E(401, 'INVALID_CREDENTIALS');
   const h = await hashPassword(next);

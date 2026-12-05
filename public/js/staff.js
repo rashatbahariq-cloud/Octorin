@@ -17,6 +17,7 @@ const ROUTES = [
   { id: 'dashboard', perm: ['reports.view', 'fuel.view'], mod: 'dashboard' },
   { id: 'station', perm: ['fuel.authorize'], mod: 'station', g: 'g.ops' },
   { id: 'offline', perm: ['offline.sync'], mod: 'offlineui', g: 'g.ops' },
+  { id: 'permits', perm: ['offline.issue', 'offline.revoke'], mod: 'offlineui', fn: 'permits', g: 'g.ops' },
   { id: 'shifts', perm: ['shifts.manage'], mod: 'control', fn: 'shifts', g: 'g.ops' },
   { id: 'transactions', perm: ['fuel.view'], mod: 'transactions', g: 'g.ops' },
   { id: 'vehicles', perm: ['master.read'], mod: 'master', fn: 'vehicles', g: 'g.master' },
@@ -111,6 +112,18 @@ function loginView() {
       h('button', { class: 'btn pri', style: 'width:100%' }, t('login.submit'))));
 }
 
+function pwView() {
+  const cur = h('input', { type: 'password', autocomplete: 'current-password', dir: 'ltr' }), nw = h('input', { type: 'password', autocomplete: 'new-password', dir: 'ltr' }), cf = h('input', { type: 'password', autocomplete: 'new-password', dir: 'ltr' });
+  const go = async (e) => {
+    e.preventDefault();
+    if (nw.value !== cf.value) return toast(t('pw.mismatch'), 'bad');
+    try { await api.post('/api/auth/password', { current: cur.value, next: nw.value }); toast(t('pw.done'), 'ok'); boot(); } catch (err) { toast(errMsg(err), 'bad'); }
+  };
+  const fld = (label, input) => h('div', { class: 'fld' }, h('label', {}, label), input);
+  return h('div', { class: 'login' }, h('form', { class: 'card', onsubmit: go }, h('h1', {}, t('pw.title')), h('p', {}, t('pw.help')),
+    fld(t('ac.current'), cur), fld(t('ac.next'), nw), fld(t('pw.confirm'), cf), h('button', { class: 'btn pri', style: 'width:100%' }, t('common.save'))));
+}
+
 async function enrollView() {
   const r = await api.post('/api/auth/mfa/enroll');
   const code = h('input', { inputmode: 'numeric', dir: 'ltr', maxlength: 8 });
@@ -127,6 +140,7 @@ async function boot() {
   try {
     const me = await api.get('/api/auth/me');
     user = me;
+    if (me.mustChangePassword) { root.replaceChildren(pwView()); return; }
     if (me.scope === 'mfa_enroll') { root.replaceChildren(await enrollView()); return; }
     if (me.roles.some((r) => r.app === 'driver') && !me.roles.some((r) => r.app === 'staff')) { saveSession(APP, null); location.href = '/driver/'; return; }
     if (!['ar', 'en'].includes(getLang())) setLang('ar');

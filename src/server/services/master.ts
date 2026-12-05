@@ -143,7 +143,7 @@ export async function vehicleQr(db: Db, id: string) {
 export async function createDriver(db: Db, u: AuthUser, i: { username: string; password: string; fullName: string; phone: string; employeeNo?: string; governorateId?: string; orgUnit?: string; language?: string; isDemo?: boolean }) {
   const ctx = ctxOf(u);
   const userId = await createUser(db, ctx, { username: i.username, password: i.password, fullName: i.fullName, roleCodes: ['driver'], phone: i.phone,
-    employeeNo: i.employeeNo, governorateId: i.governorateId ?? null, language: i.language ?? 'ar', isDemo: i.isDemo, mustChange: true });
+    employeeNo: i.employeeNo, governorateId: i.governorateId ?? null, language: i.language ?? 'ar', isDemo: i.isDemo, mustChange: !i.isDemo });
   return db.tx(async (t) => {
     const d = (await t.query<any>(
       `INSERT INTO drivers (user_id, full_name, phone, employee_no, governorate_id, org_unit, is_demo) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
