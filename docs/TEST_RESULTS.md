@@ -66,3 +66,8 @@ Reproduce: see `README.md`. The seeded data is **DEMO** data only.
 - Printing quality of reports on paper / browser PDF export; large report volumes.
 - Penetration testing, and backup of `ATTACHMENT_KEY`. (`npm audit` was run: 0 known vulnerabilities; rerun it before every release and on a schedule — it only knows published advisories.)
 - User-acceptance testing with the company's staff (required by the directive and **not done**).
+
+
+## Devices & translations (latest round)
+- `tests/e2e/devices.cjs`: 13 emulated profiles (iPhone SE/13/14 Pro Max, Pixel 7, Galaxy S9+, a 280px foldable, iPhone landscape, iPad Mini/Pro, Galaxy Tab, laptop and 1080p/1440p desktops). Checks sideways overflow, console/network errors, raw i18n keys, 16px inputs (iOS zoom), touch targets, logo rendering, RTL/LTR, contract editor fit. Result: all profiles pass. Real bug found and fixed: the closed navigation drawer made pages scroll sideways on phones. Chromium emulation only: real iOS Safari/Android devices are still to be field-tested.
+- Translation gates in `tests/i18n.test.ts` (script per language, placeholder parity, no untranslated copies) plus a read-through of all driver strings (Spanish "dispute" changed to the legal term "impugnar"). Not a substitute for a native speaker's review.
