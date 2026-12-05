@@ -67,3 +67,30 @@ export async function roles({ api, t, lang }) {
   draw();
   return h('div', {}, h('h1', {}, t('nav.roles')), h('p', { class: 'muted' }, t('rl.help')), out);
 }
+
+export async function contracts({ api, t, lang, can }) {
+  const out = h('div', {});
+  const canEdit = can('contracts.manage');
+  const openWin = (html) => { const w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank'); if (!w) toast(t('rp.popup'), 'bad'); };
+  async function list() {
+    const rows = await api.get('/api/contracts');
+    out.replaceChildren(h('p', { class: 'muted' }, t('ct.help')), ...rows.map((c) => h('div', { class: 'card' },
+      h('div', { class: 'row sb' }, h('div', {}, h('b', {}, lang === 'ar' ? c.title_ar : c.title_en), h('div', { class: 'muted', style: 'font-size:.8rem' }, t('ct.meta', { v: c.version, n: Number(c.placeholders) }), c.updated_by ? ' · ' + c.updated_by : '')),
+        h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { const html = await guard(() => api.raw('GET', `/api/contracts/${c.code}/print?lang=${lang}`)); if (html) openWin(html); } }, t('ct.print')), canEdit ? h('button', { class: 'btn sm pri', onclick: () => edit(c.code) }, t('ct.edit')) : null)))));
+  }
+  async function edit(code) {
+    const c = await api.get(`/api/contracts/${code}`);
+    const ta = h('textarea', { rows: 22, style: 'width:100%;font-family:ui-monospace,Consolas,monospace;font-size:.85rem;line-height:1.6', dir: 'auto' }); ta.value = c.body;
+    const ti = h('input', { value: c.title_ar }), te = h('input', { value: c.title_en, dir: 'ltr' }), note = h('input', { placeholder: t('ct.note') });
+    const hist = h('div', {}, ...c.versions.map((v) => h('div', { class: 'row sb', style: 'padding:.25rem 0;border-bottom:1px solid var(--line)' }, h('span', {}, 'v' + v.version + ' · ' + dt(v.edited_at) + (v.edited_by ? ' · ' + v.edited_by : '') + (v.note ? ' · ' + v.note : '')),
+      v.version === c.version ? badge(t('ct.current'), 'ok') : h('button', { class: 'btn sm', onclick: () => { ta.value = v.body; ti.value = v.title_ar; te.value = v.title_en; toast(t('ct.loaded', { v: v.version }), 'ok'); } }, t('ct.load')))));
+    const body = h('div', {}, h('label', {}, t('ct.titleAr')), ti, h('label', {}, t('ct.titleEn')), te, h('label', {}, t('ct.text')), ta, h('p', { class: 'muted', style: 'font-size:.8rem' }, t('ct.syntax')), note, h('details', { style: 'margin-top:.6rem' }, h('summary', {}, t('ct.history')), hist));
+    modal(lang === 'ar' ? c.title_ar : c.title_en, body, [
+      { label: t('ct.preview'), run: async () => { const html = await guard(() => api.raw('POST', `/api/contracts/${code}/preview`, { titleAr: ti.value, titleEn: te.value, body: ta.value, lang })); if (html) openWin(html); return false; } },
+      { label: t('common.save'), cls: 'pri', run: async () => { const x = await guard(() => api.put(`/api/contracts/${code}`, { titleAr: ti.value, titleEn: te.value, body: ta.value, note: note.value, baseVersion: c.version }), t('common.saved')); if (x) { list(); return true; } return false; } },
+      { label: t('ct.reset'), cls: 'bad', run: async () => { if (!confirm(t('ct.resetConfirm'))) return false; const x = await guard(() => api.post(`/api/contracts/${code}/reset`), t('common.saved')); if (x) { list(); return true; } return false; } },
+      { label: t('common.cancel') }]);
+  }
+  await list();
+  return h('div', {}, h('h1', {}, t('nav.contracts')), out);
+}

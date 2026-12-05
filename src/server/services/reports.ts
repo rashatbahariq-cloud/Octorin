@@ -1,3 +1,4 @@
+import { logoDataUri } from '../branding.ts';
 import type { Db } from '../db.ts';
 import { dayIn, type Config } from '../config.ts';
 import { audit } from '../audit.ts';
@@ -216,7 +217,7 @@ export function toCsv(res: ReportResult, lang: 'ar' | 'en'): string {
 }
 
 /** Printable A4 HTML with the company header. The logo is the company's own file (public/assets/brand/logo.png). */
-export function toHtml(res: ReportResult, lang: 'ar' | 'en', who: string, reportNo?: string, contact = ''): string {
+export function toHtml(res: ReportResult, lang: 'ar' | 'en', who: string, reportNo?: string): string {
   const rtl = lang === 'ar';
   const title = rtl ? res.titleAr : res.titleEn;
   const th = res.columns.map((c) => `<th class="${c.num ? 'n' : ''}">${esc(rtl ? c.ar : c.en)}</th>`).join('');
@@ -235,12 +236,12 @@ td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}tr:nth-child(even) td
 .sig{display:flex;gap:30px;margin-top:34px}.sig div{flex:1;border-top:1px solid #333;padding-top:4px;font-size:10px;color:#444}
 .draft{color:#a33;font-weight:700}.foot{margin-top:10px;font-size:9px;color:#777}
 </style></head><body>
-<div class="hd"><div class="logo"><img src="/assets/brand/logo.png" alt=""></div>
+<div class="hd"><div class="logo">${logoDataUri() ? `<img src="${logoDataUri()}" alt="">` : ''}</div>
 <div><h1>المرساة الذهبية للتجارة العامة – UN</h1><div class="sub">Al Marsaa Al Thahabia General Trading – UN</div><div class="sub"><b>${esc(title)}</b></div></div>
 <div class="meta">${reportNo ? `${rtl ? 'رقم التقرير' : 'Report no.'}: <b>${esc(reportNo)}</b>` : `<span class="draft">${rtl ? 'نسخة غير رسمية (غير مُصدرة)' : 'UNOFFICIAL COPY (not issued)'}</span>`}<br>
 ${rtl ? 'الفترة' : 'Period'}: ${esc(res.params.from)} → ${esc(res.params.to)}<br>${rtl ? 'أُعد بواسطة' : 'Prepared by'}: ${esc(who)}<br>${esc(res.generatedAt)}<br>${esc(res.scopeNote)}</div></div>
 <table><thead><tr>${th}</tr></thead><tbody>${tr}${tot}</tbody></table>
 <div class="sig"><div>${rtl ? 'أعدّه' : 'Prepared by'}</div><div>${rtl ? 'راجعه (المحاسب)' : 'Reviewed (Accountant)'}</div><div>${rtl ? 'اعتمده (الإدارة)' : 'Approved (Management)'}</div></div>
-<div class="foot">${rtl ? 'مولّد من دفاتر الوقود والمالية غير القابلة للتعديل. ' : 'Generated from the append-only fuel and financial ledgers. '}${res.rows.length} ${rtl ? 'سجل' : 'rows'}.${contact ? ` · ${esc(contact)}` : ''}</div>
+<div class="foot">${rtl ? 'مولّد من دفاتر الوقود والمالية غير القابلة للتعديل. ' : 'Generated from the append-only fuel and financial ledgers. '}${res.rows.length} ${rtl ? 'سجل' : 'rows'}.</div>
 </body></html>`;
 }

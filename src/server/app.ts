@@ -16,6 +16,7 @@ import * as ctl from './services/control.ts';
 import * as mst from './services/master.ts';
 import * as rep from './services/reports.ts';
 import { dashboard } from './services/dashboard.ts';
+import * as ctr from './services/contracts.ts';
 import { can, type AuthUser } from './services/auth.ts';
 
 declare module 'fastify' { interface FastifyRequest { user?: AuthUser } }
@@ -38,6 +39,7 @@ function limiter(max: number, windowMs: number) {
 export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: FastifyInstance; cfg: Config; signer: Signer }> {
   const cfg = loadConfig(cfgIn);
   const signer = new Signer(cfg);
+  await ctr.ensureContractDefaults(db);
   const app = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024, trustProxy: true });
   const loginLimit = limiter(20, 5 * 60_000);
   const apiLimit = limiter(600, 60_000);
@@ -97,7 +99,7 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
   // ───────────── public ─────────────
   app.get('/api/health', async () => ({ ok: true, time: new Date().toISOString() }));
   app.get('/api/public/config', async () => {
-    const r = await db.query<any>(`SELECT key, value FROM system_settings WHERE key IN ('company_name_ar','company_name_en','currency','numerals','company_email')`);
+    const r = await db.query<any>(`SELECT key, value FROM system_settings WHERE key IN ('company_name_ar','company_name_en','currency','numerals')`);
     return Object.fromEntries(r.rows.map((x) => [x.key, x.value]));
   });
   app.get('/api/offline/public-key', async () => ({ alg: 'ES256', jwk: signer.publicJwk() }));
@@ -193,6 +195,12 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
   route('POST', '/api/devices/:id/revoke', 'devices.manage', (r, u) => mst.revokeDeviceById(db, u, uuid((r.params as any).id, 'id')));
   route('GET', '/api/roles', 'roles.manage', () => mst.getRoleMatrix(db));
   route('PUT', '/api/roles/:code/permissions', 'roles.manage', (r, u) => { const b = body(r); if (!Array.isArray(b.permissions)) throw E(400, 'VALIDATION', 'permissions must be an array'); return mst.setRolePermissions(db, u, str((r.params as any).code, 'code', { max: 60 }), b.permissions.map((p: unknown) => str(p, 'permission', { max: 80 }))); });
+  route('GET', '/api/contracts', ['contracts.manage', 'contract.approve'], () => ctr.listContracts(db));
+  route('GET', '/api/contracts/:code', ['contracts.manage', 'contract.approve'], (r) => ctr.getContract(db, str((r.params as any).code, 'code', { max: 40 })));
+  route('PUT', '/api/contracts/:code', 'contracts.manage', (r, u) => { const b = body(r); return ctr.saveContract(db, u, str((r.params as any).code, 'code', { max: 40 }), { titleAr: str(b.titleAr, 'titleAr', { max: 200 }), titleEn: str(b.titleEn, 'titleEn', { max: 200 }), body: str(b.body, 'body', { max: 200000 }), note: b.note ? String(b.note).slice(0, 300) : undefined, baseVersion: b.baseVersion != null ? Number(b.baseVersion) : undefined }); });
+  route('POST', '/api/contracts/:code/reset', 'contracts.manage', (r, u) => ctr.resetContract(db, u, str((r.params as any).code, 'code', { max: 40 })));
+  route('GET', '/api/contracts/:code/print', ['contracts.manage', 'contract.approve'], async (r) => { const c = await ctr.getContract(db, str((r.params as any).code, 'code', { max: 40 })); return { __raw: ctr.contractToHtml(c, qs(r).lang === 'en' ? 'en' : 'ar'), type: 'text/html; charset=utf-8' }; });
+  route('POST', '/api/contracts/:code/preview', 'contracts.manage', (r) => { const b = body(r); return { __raw: ctr.contractToHtml({ title_ar: str(b.titleAr, 'titleAr', { max: 200 }), title_en: str(b.titleEn, 'titleEn', { max: 200 }), body: str(b.body, 'body', { max: 200000 }) }, b.lang === 'en' ? 'en' : 'ar', { draft: true }), type: 'text/html; charset=utf-8' }; });
   route('GET', '/api/settings', 'settings.manage', () => mst.getSettings(db));
   route('PUT', '/api/settings/:key', 'settings.manage', (r, u) => mst.putSetting(db, u, str((r.params as any).key, 'key', { max: 80 }), body(r).value));
 
@@ -333,7 +341,7 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
     const lang = q.lang === 'en' ? 'en' : 'ar';
     const res = q.issue === '1' ? await rep.issueReport(db, cfg, u, code, p) : await rep.runReport(db, cfg, u, code, p);
     if (q.format === 'csv') return { __raw: rep.toCsv(res, lang), type: 'text/csv; charset=utf-8', name: `${code}.csv` };
-    if (q.format === 'html') return { __raw: rep.toHtml(res, lang, u.fullName, (res as any).reportNo, String((await db.query<any>(`SELECT value FROM system_settings WHERE key='company_email'`)).rows[0]?.value ?? '')), type: 'text/html; charset=utf-8' };
+    if (q.format === 'html') return { __raw: rep.toHtml(res, lang, u.fullName, (res as any).reportNo), type: 'text/html; charset=utf-8' };
     return res;
   });
   route('GET', '/api/audit', 'audit.view', async (r) => (await db.query<any>(`SELECT id, ts, actor_roles, action, entity, entity_id, ip, device_uid, data FROM audit_logs ORDER BY id DESC LIMIT $1`, [Math.min(Number(qs(r).limit ?? 200), 1000)])).rows);

@@ -85,5 +85,4 @@ td{padding:.45rem .65rem;border-top:1px solid var(--line);vertical-align:top}td.
 .hero-rule:before,.hero-rule:after{content:"";flex:1;height:1px}
 .hero-rule:before{background:linear-gradient(90deg,transparent,var(--gold))}.hero-rule:after{background:linear-gradient(270deg,transparent,var(--gold))}
 .hero-rule i{width:7px;height:7px;background:var(--gold);transform:rotate(45deg)}
-.hero-mail{display:inline-block;margin-top:.65rem;font-size:.8rem;color:var(--muted);text-decoration:none}.hero-mail:hover{color:var(--gold)}
 @media (max-width:480px){.hero-logo img{height:108px}.hero-name{font-size:1.02rem}}
