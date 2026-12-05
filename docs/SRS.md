@@ -20,7 +20,7 @@
 | F11 | Offline-first: signed device-bound permits, outbox, idempotent sync, conflict queue, retro-confirmation by the driver | ✅ server / 🟡 client | `offline permit is signed…`, `expired/exhausted/wrong device…`, `forged/revoked…`; permit issue/revoke UI for the operations manager (`offline permits…` test + browser); client IndexedDB/WebCrypto verified only partially in a browser |
 | F12 | Connection lost mid-fueling: authorization expires, reservation released | ✅ | `connection cut during fueling…` |
 | F13 | OTP lockout after repeated failures with alert | ✅ | `OTP: three wrong attempts lock…` |
-| F14 | Visitor vehicles with permits | 🟡 | implemented (API + UI); no dedicated automated test yet |
+| F14 | Visitor vehicles with permits | ✅ | `visitor vehicle: needs an approved permit…` (SoD, cap, rejection, fleet-plate clash) |
 | F15 | Operational cycles; closure requires documented disposition, never auto-zero | ✅ | `operational cycle closure requires…` |
 | F16 | Reconciliation system vs pump vs invoice vs payment | 🟡 | implemented (API + UI); light test coverage |
 | F17 | Alert engine (15 online rules + 19 offline/sync reasons); neutral wording | ✅ | alerts asserted in several scenario tests; every rule code has an ar/en label (checked by `i18n` tests) |
