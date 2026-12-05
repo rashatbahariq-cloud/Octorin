@@ -277,7 +277,7 @@ export async function closeCycle(db: Db, u: AuthUser, cycleId: string) {
 
 export async function clearingReport(t: Tx, from: string, to: string) {
   return (await t.query<any>(
-    `SELECT vt.home_governorate_id AS debtor_id, gd.name_ar debtor_ar, gd.name_en debtor_en,
+    `SELECT vt.vehicle_home_governorate_id AS debtor_id, gd.name_ar debtor_ar, gd.name_en debtor_en,
             l.governorate_id AS creditor_id, gc.name_ar creditor_ar, gc.name_en creditor_en,
             l.fuel_type_id, f.name_ar fuel_ar, f.name_en fuel_en, SUM(l.liters) liters, SUM(l.value) amount, count(*)::int entries
      FROM fuel_ledger l JOIN fuel_transactions vt ON vt.id=l.transaction_id

@@ -12,7 +12,9 @@ export interface Ctx {
  * Tamper-evident audit trail: every row embeds the hash of the previous row.
  * Must be called inside the same DB transaction as the change it documents.
  */
-export async function audit(t: Tx, ctx: Ctx, action: string, entity?: string, entityId?: string, data: object = {}) {
+export async function audit(t: Tx, ctx: Ctx, action: string, entity?: string, entityId?: string, dataIn: object = {}) {
+  // Normalise through JSON so what is hashed is exactly what is stored (Dates -> ISO strings, undefined dropped).
+  const data = JSON.parse(JSON.stringify(dataIn ?? {}));
   await t.query('SELECT pg_advisory_xact_lock(7001)');
   const last = await t.query<{ hash: string }>('SELECT hash FROM audit_logs ORDER BY id DESC LIMIT 1');
   const prev = last.rows[0]?.hash ?? 'GENESIS';

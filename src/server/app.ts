@@ -203,6 +203,15 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
   route('POST', '/api/fuel/:id/reject', ['exceptions.approve', 'fuel.confirm'], (r, u) => fuel.rejectTransaction(db, u, uuid((r.params as any).id, 'id'), str(body(r).reason, 'reason', { min: 3, max: 1000 })));
   route('POST', '/api/fuel/:id/correction', 'tx.correct.request', (r, u) => { const b = body(r); return fuel.requestCorrection(db, u, { txId: uuid((r.params as any).id, 'id'), kind: oneOf(b.kind, 'kind', ['reversal', 'correction'] as const), reason: str(b.reason, 'reason', { min: 5, max: 1000 }), newLiters: b.newLiters ? dec(b.newLiters, 'newLiters') : undefined, newUnitPrice: b.newUnitPrice ? dec(b.newUnitPrice, 'newUnitPrice') : undefined }); });
   route('POST', '/api/corrections/:id/decision', 'tx.correct.approve', (r, u) => fuel.decideCorrection(db, u, uuid((r.params as any).id, 'id'), !!body(r).approve));
+  // QR lookup for the station console: returns only what is needed to proceed; authorization is still decided server-side at /authorize.
+  route('GET', '/api/fuel/lookup', 'fuel.authorize', async (r) => {
+    const tok = str(qs(r).qr, 'qr', { max: 200 }).replace(/^MRS1:/, '');
+    const v = (await db.query<any>(`SELECT v.id, v.plate_no, v.vehicle_type, v.status, v.per_fill_limit_liters, v.tank_capacity_liters, v.fuel_type_id, v.is_visitor, f.code fuel_code, f.name_ar fuel_ar, f.name_en fuel_en
+      FROM vehicles v JOIN fuel_types f ON f.id=v.fuel_type_id WHERE v.qr_token=$1`, [tok])).rows[0];
+    if (!v) throw E(404, 'VEHICLE_NOT_FOUND', 'Unknown QR code');
+    return { vehicle: v, drivers: await mst.driversForVehicle(db, v.id) };
+  });
+  route('GET', '/api/corrections', ['tx.correct.request', 'tx.correct.approve'], async () => (await db.query<any>(`SELECT c.*, t.tx_no FROM ledger_corrections c JOIN fuel_transactions t ON t.id=c.transaction_id ORDER BY c.created_at DESC LIMIT 200`)).rows);
   route('GET', '/api/fuel/transactions', 'fuel.view', async (r, u) => {
     const sc = mst.scopeOf(u); const q = qs(r);
     const rows = (await db.query<any>(

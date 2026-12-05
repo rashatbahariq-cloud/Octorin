@@ -32,7 +32,7 @@ const DEFS: Def[] = [
   D({ code: 'daily_operations', ar: 'تقرير العمليات اليومي', en: 'Daily Operations Report', perm: 'reports.view', scoped: true,
     cols: [{ key: 'day', ar: 'اليوم', en: 'Day' }, { key: 'station', ar: 'المحطة', en: 'Station' }, { key: 'fuel', ar: 'الوقود', en: 'Fuel' },
       { key: 'ops', ar: 'عدد العمليات', en: 'Operations', num: true, sum: true }, { key: 'liters', ar: 'اللترات', en: 'Liters', num: true, sum: true }, { key: 'value', ar: 'القيمة', en: 'Value', num: true, sum: true }],
-    sql: `SELECT to_char(l.occurred_at AT TIME ZONE $10,'YYYY-MM-DD') day, s.code station, f.code fuel, count(*) FILTER (WHERE l.entry_type='dispense') ops,
+    sql: `SELECT to_char(l.occurred_at AT TIME ZONE $10,'YYYY-MM-DD') AS day, s.code station, f.code fuel, count(*) FILTER (WHERE l.entry_type='dispense') ops,
             sum(l.liters) liters, sum(l.value) value
           FROM fuel_ledger l JOIN stations s ON s.id=l.station_id JOIN fuel_types f ON f.id=l.fuel_type_id
           WHERE l.entry_type IN ('dispense','reversal','correction') AND ${L()} GROUP BY 1,2,3 ORDER BY 1,2,3` }),

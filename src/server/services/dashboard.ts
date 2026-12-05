@@ -18,7 +18,7 @@ export async function dashboard(db: Db, cfg: Config, u: AuthUser, q: { from?: st
     db.query<any>(`SELECT coalesce(sum(l.liters),0) liters, coalesce(sum(l.value),0) value, count(*) FILTER (WHERE l.entry_type='dispense') ops,
                           count(DISTINCT l.vehicle_id) vehicles, count(*) FILTER (WHERE l.connectivity='offline_synced' AND l.entry_type='dispense') offline_ops
                    FROM fuel_ledger l WHERE ${W}`, a),
-    db.query<any>(`SELECT to_char(l.occurred_at AT TIME ZONE $9,'YYYY-MM-DD') day, f.code fuel, sum(l.liters) liters
+    db.query<any>(`SELECT to_char(l.occurred_at AT TIME ZONE $9,'YYYY-MM-DD') AS day, f.code fuel, sum(l.liters) liters
                    FROM fuel_ledger l JOIN fuel_types f ON f.id=l.fuel_type_id WHERE ${W} GROUP BY 1,2 ORDER BY 1`, a),
     db.query<any>(`SELECT g.code, g.name_ar, g.name_en, sum(l.liters) liters, sum(l.value) value FROM fuel_ledger l JOIN governorates g ON g.id=l.governorate_id
                    WHERE ${W} GROUP BY 1,2,3 ORDER BY 4 DESC`, a),
