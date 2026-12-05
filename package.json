@@ -1,0 +1,28 @@
+{
+  "name": "octorin-fuel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Al Marsaa Al Thahabia General Trading \u2013 UN | Enterprise Fuel Management & Control System",
+  "scripts": {
+    "start": "node --import tsx src/server/main.ts",
+    "migrate": "tsx src/server/migrate-cli.ts",
+    "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "cli": "node --import tsx src/server/cli.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
