@@ -42,7 +42,7 @@ Reproduce: see `README.md`. The seeded data is **DEMO** data only.
 | Duplicate transaction | idempotent confirm, offline replay, duplicate meter movement, duplicate photo (`DUPLICATE_EVIDENCE` was observed live) | ✅ |
 | Financial reconciliation | report totals equal the ledger exactly; clearing; price snapshot; cycle closure | 🟡 the invoice/payment three-way reconciliation has light coverage |
 | Responsive | `tests/e2e/responsive.cjs`: all 24 staff screens × (390 px, 1366 px) and the driver app in 6 languages: no horizontal overflow, no console errors, no failed requests, no raw translation keys | ✅ (Chromium only; no real phones; no Safari/Firefox) |
-| Security | CSP/nosniff/framing headers, no inline scripts, ledger immutability, token/permission checks, forged/tampered permits, OTP lockout | 🟡 no penetration test, no dependency audit run, no fuzzing |
+| Security | CSP/nosniff/framing headers, no inline scripts, ledger immutability, token/permission checks, forged/tampered permits, OTP lockout | 🟡 no penetration test, no fuzzing; `npm audit` (2026-12-05): 0 known vulnerabilities, all dependencies and production-only |
 
 ## 3. Defects found and fixed *by testing* (not by inspection)
 | Found by | Defect | Fix |
@@ -64,5 +64,5 @@ Reproduce: see `README.md`. The seeded data is **DEMO** data only.
 - Real devices: iOS Safari, low-end Android, camera QR scanning (the `BarcodeDetector` path and manual fallback exist; scanning was not exercised).
 - The offline **client** end-to-end in a browser (PIN vault encryption, IndexedDB outbox, automatic sync on reconnect, permit refresh). Only shell caching and the server-side sync were tested.
 - Printing quality of reports on paper / browser PDF export; large report volumes.
-- Penetration testing, dependency vulnerability audit, backup of `ATTACHMENT_KEY`.
+- Penetration testing, and backup of `ATTACHMENT_KEY`. (`npm audit` was run: 0 known vulnerabilities; rerun it before every release and on a schedule — it only knows published advisories.)
 - User-acceptance testing with the company's staff (required by the directive and **not done**).
