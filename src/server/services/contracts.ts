@@ -73,8 +73,9 @@ export function renderMd(md: string): string {
       out.push(`<table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`); continue;
     }
     if (/^\s*[-*]\s+/.test(l)) { const it: string[] = []; while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) it.push(lines[i++].replace(/^\s*[-*]\s+/, '')); out.push(`<ul>${it.map((x) => `<li>${inline(x)}</li>`).join('')}</ul>`); continue; }
-    const p: string[] = []; while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s|>|\||\s*[-*]\s)/.test(lines[i])) p.push(lines[i++]);
-    out.push(`<p>${inline(p.join(' '))}</p>`);
+    if (/^\s*\d+\.\s+/.test(l)) { const it: string[] = []; while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) it.push(lines[i++].replace(/^\s*\d+\.\s+/, '')); out.push(`<ol>${it.map((x) => `<li>${inline(x)}</li>`).join('')}</ol>`); continue; }
+    const p: string[] = []; while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s|>|\||\s*[-*]\s|\s*\d+\.\s)/.test(lines[i])) p.push(lines[i++]);
+    out.push(`<p>${p.map(inline).join('<br>')}</p>`);
   }
   return out.join('\n');
 }
@@ -93,7 +94,7 @@ body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#0b1b3a;margin:0;paddi
 h1{font-size:19px;color:#0b2a5b;margin:.6em 0 .2em}h2{font-size:15px;color:#0b2a5b;border-bottom:1px solid #d9dde6;padding-bottom:3px;margin:1.3em 0 .4em}h3{font-size:13px;color:#0b2a5b}
 blockquote{margin:.8em 0;padding:8px 12px;background:#fbf6e9;border-inline-start:4px solid #b8964a;color:#4a3b10;font-size:12px}
 table{border-collapse:collapse;width:100%;margin:.6em 0}th{background:#0b2a5b;color:#fff;padding:6px 8px;text-align:start}td{padding:6px 8px;border:1px solid #cfd5e2;vertical-align:top}
-ul{margin:.4em 0;padding-inline-start:1.3em}code{background:#eef1f7;padding:0 4px;border-radius:3px}
+ul,ol{margin:.4em 0;padding-inline-start:1.3em}code{background:#eef1f7;padding:0 4px;border-radius:3px}
 .ph{background:#fff1b8;border:1px dashed #b8964a;border-radius:3px;padding:0 4px;font-weight:600}
 .draft{color:#a33;font-weight:700}.bar{position:sticky;top:0;background:#0b2a5b;color:#fff;padding:8px 12px;margin:-18px -18px 14px;display:flex;gap:10px;align-items:center}
 .bar button{background:#b8964a;border:0;color:#0b1b3a;font-weight:700;padding:6px 14px;border-radius:6px;cursor:pointer}
