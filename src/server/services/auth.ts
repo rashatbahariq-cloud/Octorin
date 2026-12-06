@@ -209,3 +209,8 @@ export async function revokeDevice(t: Tx, ctx: Ctx, deviceId: string) {
   await t.query(`UPDATE offline_authorizations SET status='revoked' WHERE device_id=$1 AND status='active'`, [deviceId]);
   await audit(t, ctx, 'device.revoke', 'device', deviceId);
 }
+
+/** Segregation of duties for price decisions. The only exception: while the admin setting is on, the system administrator may approve his own proposal (flagged and audited). */
+export async function mayApproveOwn(t: Tx, u: AuthUser): Promise<boolean> {
+  return u.roles.includes('super_admin') && (await setting(t, 'admin_self_approve_prices')) === true;
+}

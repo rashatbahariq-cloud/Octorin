@@ -1,7 +1,7 @@
 import type { Db, Tx } from '../db.ts';
 import { audit, type Ctx } from '../audit.ts';
 import { E } from '../errors.ts';
-import type { AuthUser } from './auth.ts';
+import { mayApproveOwn, type AuthUser } from './auth.ts';
 import { activeCycle } from './fuel.ts';
 
 const ctxOf = (u: AuthUser): Ctx => ({ userId: u.id, roles: u.roles, deviceUid: u.deviceUid ?? undefined });
@@ -27,7 +27,7 @@ export async function decidePrice(db: Db, u: AuthUser, id: string, approve: bool
   return db.tx(async (t) => {
     const p = (await t.query<any>('SELECT * FROM fuel_prices WHERE id=$1 FOR UPDATE', [id])).rows[0];
     if (!p || p.status !== 'pending') throw E(409, 'NOT_PENDING');
-    sod(p.created_by, u.id, 'price change');
+    const self = p.created_by === u.id; if (self && !(await mayApproveOwn(t, u))) sod(p.created_by, u.id, 'price change');
     if (!approve) {
       await t.query(`UPDATE fuel_prices SET status='rejected', approved_by=$2, approved_at=now() WHERE id=$1`, [id, u.id]);
       await audit(t, ctxOf(u), 'price.reject', 'fuel_price', id);
@@ -35,11 +35,11 @@ export async function decidePrice(db: Db, u: AuthUser, id: string, approve: bool
     }
     // A price can never take effect retroactively: if it was approved late, it starts now.
     const upd = (await t.query<any>(
-      `UPDATE fuel_prices SET status='approved', approved_by=$2, approved_at=now(), effective_from = GREATEST(effective_from, now()) WHERE id=$1 RETURNING *`, [id, u.id])).rows[0];
+      `UPDATE fuel_prices SET status='approved', approved_by=$2, approved_at=now(), effective_from = GREATEST(effective_from, now()), self_approved=$3 WHERE id=$1 RETURNING *`, [id, u.id, self])).rows[0];
     await t.query(
       `UPDATE fuel_prices SET effective_to = $3 WHERE fuel_type_id=$1 AND station_id IS NOT DISTINCT FROM $2 AND status='approved'
          AND id<>$4 AND effective_from < $3 AND (effective_to IS NULL OR effective_to > $3)`, [p.fuel_type_id, p.station_id, upd.effective_from, id]);
-    await audit(t, ctxOf(u), 'price.approve', 'fuel_price', id, { price: p.price, effective_from: upd.effective_from });
+    await audit(t, ctxOf(u), 'price.approve', 'fuel_price', id, { price: p.price, effective_from: upd.effective_from, selfApproved: self });
     return { status: 'approved', price: upd };
   });
 }

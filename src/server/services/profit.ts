@@ -1,7 +1,7 @@
 import type { Db } from '../db.ts';
 import { audit, type Ctx } from '../audit.ts';
 import { E } from '../errors.ts';
-import type { AuthUser } from './auth.ts';
+import { mayApproveOwn, type AuthUser } from './auth.ts';
 import { priceAt } from './fuel.ts';
 import { dayIn, type Config } from '../config.ts';
 import type { ReportResult } from './reports.ts';
@@ -22,15 +22,16 @@ export async function decideCost(db: Db, u: AuthUser, id: string, approve: boole
   return db.tx(async (t) => {
     const p = (await t.query<any>('SELECT * FROM station_cost_prices WHERE id=$1 FOR UPDATE', [id])).rows[0];
     if (!p || p.status !== 'pending') throw E(409, 'NOT_PENDING');
-    if (p.created_by === u.id) throw E(403, 'SEGREGATION_OF_DUTIES', 'The person who proposed the cost price cannot approve it');
+    const self = p.created_by === u.id;
+    if (self && !(await mayApproveOwn(t, u))) throw E(403, 'SEGREGATION_OF_DUTIES', 'The person who proposed the cost price cannot approve it');
     if (!approve) { await t.query(`UPDATE station_cost_prices SET status='rejected', approved_by=$2, approved_at=now() WHERE id=$1`, [id, u.id]); await audit(t, ctxOf(u), 'cost.reject', 'station_cost_price', id); return { status: 'rejected' }; }
     // management analysis only (no ledger or wallet is touched), so a price may start in the past; but approved windows must never overlap.
     const clash = await t.query(`SELECT 1 FROM station_cost_prices WHERE station_id=$1 AND fuel_type_id=$2 AND status='approved' AND id<>$3 AND effective_from >= $4 AND ($5::timestamptz IS NULL OR effective_from < $5)`,
       [p.station_id, p.fuel_type_id, id, p.effective_from, p.effective_to]);
     if (clash.rowCount) throw E(409, 'COST_PRICE_OVERLAP', 'An approved price already starts inside this window');
     await t.query(`UPDATE station_cost_prices SET effective_to=$3 WHERE station_id=$1 AND fuel_type_id=$2 AND status='approved' AND id<>$4 AND effective_from < $3 AND (effective_to IS NULL OR effective_to > $3)`, [p.station_id, p.fuel_type_id, p.effective_from, id]);
-    const upd = (await t.query<any>(`UPDATE station_cost_prices SET status='approved', approved_by=$2, approved_at=now() WHERE id=$1 RETURNING *`, [id, u.id])).rows[0];
-    await audit(t, ctxOf(u), 'cost.approve', 'station_cost_price', id, { price: p.price, effective_from: p.effective_from });
+    const upd = (await t.query<any>(`UPDATE station_cost_prices SET status='approved', approved_by=$2, approved_at=now(), self_approved=$3 WHERE id=$1 RETURNING *`, [id, u.id, self])).rows[0];
+    await audit(t, ctxOf(u), 'cost.approve', 'station_cost_price', id, { price: p.price, effective_from: p.effective_from, selfApproved: self });
     return { status: 'approved', price: upd };
   });
 }

@@ -35,7 +35,11 @@ test('profit: management-only; cost prices need a second approver; profit = sold
   const from = new Date(Date.now() - 864e5).toISOString();
   const prop = await admin.call('POST', '/api/profit/costs', { stationId: w.stations['ST-KRB'], fuelTypeId: w.fuel.gasoline, price: '600', effectiveFrom: from, notes: 'contract rate' });
   assert.equal(prop.status, 200, JSON.stringify(prop.body)); assert.equal(prop.body.status, 'pending');
+  // until a manager is appointed the admin may approve his own proposal (setting on by default); with it off, segregation applies again
+  assert.equal((await admin.call('GET', '/api/settings')).body.find((x: any) => x.key === 'admin_self_approve_prices').value, true);
+  assert.equal((await admin.call('PUT', '/api/settings/admin_self_approve_prices', { value: false })).status, 200);
   assert.equal((await admin.call('POST', `/api/profit/costs/${prop.body.id}/decision`, { approve: true })).body.error, 'SEGREGATION_OF_DUTIES');
+  assert.equal((await admin.call('PUT', '/api/settings/admin_self_approve_prices', { value: true })).status, 200);
 
   // pending prices do not count
   let rep = (await admin.call('GET', '/api/profit')).body;
@@ -46,7 +50,8 @@ test('profit: management-only; cost prices need a second approver; profit = sold
   assert.equal(mk.status, 200, JSON.stringify(mk.body));
   await c.db.query(`UPDATE users SET must_change_password=false WHERE username='admin_two'`);
   const admin2 = await login(c, 'admin_two', 'dev-admin-two-0001', 'staff', 'Admin-Two-Passw0rd!');
-  assert.equal((await admin2.call('POST', `/api/profit/costs/${prop.body.id}/decision`, { approve: true })).body.status, 'approved');
+  assert.equal((await admin.call('POST', `/api/profit/costs/${prop.body.id}/decision`, { approve: true })).body.status, 'approved', 'admin self-approval while the setting is on');
+  assert.equal((await c.db.query<any>(`SELECT self_approved FROM station_cost_prices WHERE id=$1`, [prop.body.id])).rows[0].self_approved, true);
 
   rep = (await admin.call('GET', '/api/profit')).body;
   assert.equal(Number(rep.summary.revenue), 46000);             // 26,000 + 20,000
@@ -80,6 +85,16 @@ test('profit: management-only; cost prices need a second approver; profit = sold
 
   const a = (await c.db.query<any>(`SELECT action FROM audit_logs WHERE action LIKE 'cost.%' OR action='profit.view'`)).rows.map((r: any) => r.action);
   for (const x of ['cost.propose', 'cost.approve', 'cost.reject', 'profit.view']) assert.ok(a.includes(x), x);
+  assert.ok((await c.db.query<any>(`SELECT data FROM audit_logs WHERE action='cost.approve'`)).rows.some((r: any) => r.data.selfApproved === true), 'self-approval is flagged in the audit log');
+  // selling prices: admin may self-approve while on; any other role never may
+  const sp = await admin.call('POST', '/api/prices', { fuelTypeId: w.fuel.gasoline, stationId: w.stations['ST-KRB'], price: '700', effectiveFrom: new Date().toISOString() });
+  assert.equal((await admin.call('POST', `/api/prices/${sp.body.id}/decision`, { approve: true })).body.status, 'approved');
+  const acc = await login(c, 'demo_acc');
+  const ap = await acc.call('POST', '/api/prices', { fuelTypeId: w.fuel.gasoline, stationId: w.stations['ST-NJF'], price: '700', effectiveFrom: new Date().toISOString() });
+  assert.equal((await acc.call('POST', `/api/prices/${ap.body.id}/decision`, { approve: true })).status, 403, 'accountant can never approve his own price');
+  assert.equal((await admin.call('PUT', '/api/settings/admin_self_approve_prices', { value: false })).status, 200);
+  const sp2 = await admin.call('POST', '/api/prices', { fuelTypeId: w.fuel.gasoline, stationId: w.stations['ST-SMW'], price: '710', effectiveFrom: new Date().toISOString() });
+  assert.equal((await admin.call('POST', `/api/prices/${sp2.body.id}/decision`, { approve: true })).body.error, 'SEGREGATION_OF_DUTIES');
   // the cost never leaks through ordinary endpoints
   const tx = (await (await login(c, 'demo_acc')).call('GET', '/api/fuel/transactions')).raw;
   assert.doesNotMatch(String(tx), /cost_price|600\.000/);
