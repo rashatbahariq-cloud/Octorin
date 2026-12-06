@@ -78,3 +78,7 @@ Reproduce: see `README.md`. The seeded data is **DEMO** data only.
 - `tests/e2e/role-landing.cjs`: admin-created role → user lands on its configured screen, menu limited to its permissions, other screens refused.
 - `admin-controls.test.ts`: custom roles (create/MFA flag/delete rules), per-role contracts, user/driver edit, temp password, text overrides, all audited.
 - Not tested: physical camera quality in sunlight/at night on real phones; 1D barcodes are not used (QR only).
+
+## Profit accounting
+- `tests/profit.test.ts`: only the admin role has access (7 other roles refused); proposer cannot approve; pending prices do not count; profit/margin arithmetic (26,000 − 24,000 = 2,000, 7.69%); uncosted fills excluded and reported; later prices close earlier ones; overlapping approvals refused; history unchanged; CSV/HTML export; audit; cost never leaks to ordinary endpoints.
+- `tests/e2e/profit.cjs`: real fill → price proposed by admin 1, approved by admin 2 through the UI → screen shows the right numbers; no overflow on desktop/phone; finance manager has no menu entry and is refused by URL.

@@ -26,10 +26,10 @@ export async function setup(): Promise<Ctx> {
 
 /** HTTP helper going through the real Fastify pipeline (auth, permissions, validation, error mapping). */
 const sessions = new Map<string, { token: string; call: (m: string, u: string, p?: unknown) => Promise<{ status: number; body: any; raw: string }> }>();
-export async function login(c: Ctx, username: string, deviceUid = `dev-${username}-0001`, appName: 'staff' | 'driver' = 'staff') {
+export async function login(c: Ctx, username: string, deviceUid = `dev-${username}-0001`, appName: 'staff' | 'driver' = 'staff', password?: string) {
   const key = `${(c as any).db ? 'x' : ''}${username}|${deviceUid}|${appName}|${(c.db as any)._id ??= Math.random()}`;
   const hit = sessions.get(key); if (hit) return hit;
-  const r = await c.app.inject({ method: 'POST', url: '/api/auth/login', payload: { username, password: c.world.password, deviceUid, app: appName } });
+  const r = await c.app.inject({ method: 'POST', url: '/api/auth/login', payload: { username, password: password ?? c.world.password, deviceUid, app: appName } });
   if (r.statusCode !== 200) throw new Error(`login ${username} failed: ${r.statusCode} ${r.body}`);
   const token = r.json().token as string;
   const call = async (method: string, url: string, payload?: unknown) => {

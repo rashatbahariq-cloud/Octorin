@@ -17,6 +17,7 @@ import * as mst from './services/master.ts';
 import * as rep from './services/reports.ts';
 import { dashboard } from './services/dashboard.ts';
 import * as ctr from './services/contracts.ts';
+import * as prf from './services/profit.ts';
 import { can, type AuthUser } from './services/auth.ts';
 
 declare module 'fastify' { interface FastifyRequest { user?: AuthUser } }
@@ -202,6 +203,17 @@ export async function buildApp(db: Db, cfgIn?: Partial<Config>): Promise<{ app: 
   route('GET', '/api/texts', 'texts.manage', () => mst.getTextOverrides(db));
   route('PUT', '/api/texts/:app/:key', 'texts.manage', (r, u) => mst.setTextOverride(db, u, oneOf((r.params as any).app, 'app', ['staff', 'driver'] as const), str((r.params as any).key, 'key', { max: 80 }), (body(r).values as Record<string, string>) ?? {}));
   route('DELETE', '/api/texts/:app/:key', 'texts.manage', (r, u) => mst.setTextOverride(db, u, oneOf((r.params as any).app, 'app', ['staff', 'driver'] as const), str((r.params as any).key, 'key', { max: 80 }), null));
+  // ── profit (management only: permissions profit.* are held by the system admin role only) ──
+  route('GET', '/api/profit', 'profit.view', async (r, u) => { const q = qs(r); const rep0 = await prf.profitReport(db, cfg, { from: q.from, to: q.to, stationId: q.stationId || undefined, fuelTypeId: q.fuelTypeId || undefined });
+    await db.tx((t) => audit(t, { userId: u.id, roles: u.roles }, 'profit.view', 'profit', undefined, { from: rep0.params.from, to: rep0.params.to }));
+    const lang = q.lang === 'en' ? 'en' : 'ar'; const asRep = prf.profitAsReport(rep0);
+    if (q.format === 'csv') return { __raw: rep.toCsv(asRep, lang), type: 'text/csv; charset=utf-8', name: 'profit.csv' };
+    if (q.format === 'html') return { __raw: rep.toHtml(asRep, lang, u.fullName), type: 'text/html; charset=utf-8' };
+    return rep0; });
+  route('GET', '/api/profit/transactions', 'profit.view', (r) => { const q = qs(r); return prf.profitTransactions(db, cfg, { from: q.from, to: q.to, stationId: q.stationId || undefined, fuelTypeId: q.fuelTypeId || undefined }); });
+  route('GET', '/api/profit/costs', 'profit.view', () => prf.listCosts(db));
+  route('POST', '/api/profit/costs', 'profit.manage', (r, u) => { const b = body(r); return prf.proposeCost(db, u, { stationId: uuid(b.stationId, 'stationId'), fuelTypeId: uuid(b.fuelTypeId, 'fuelTypeId'), price: dec(b.price, 'price'), effectiveFrom: date(b.effectiveFrom, 'effectiveFrom'), effectiveTo: b.effectiveTo ? date(b.effectiveTo, 'effectiveTo') : undefined, notes: b.notes ? String(b.notes).slice(0, 500) : undefined }); });
+  route('POST', '/api/profit/costs/:id/decision', 'profit.approve', (r, u) => prf.decideCost(db, u, uuid((r.params as any).id, 'id'), !!body(r).approve));
   route('GET', '/api/roles', 'roles.manage', () => mst.getRoleMatrix(db));
   route('PUT', '/api/roles/:code/permissions', 'roles.manage', (r, u) => { const b = body(r); if (!Array.isArray(b.permissions)) throw E(400, 'VALIDATION', 'permissions must be an array'); return mst.setRolePermissions(db, u, str((r.params as any).code, 'code', { max: 60 }), b.permissions.map((p: unknown) => str(p, 'permission', { max: 80 }))); });
   route('POST', '/api/roles', 'roles.manage', (r, u) => { const b = body(r); return mst.createRole(db, u, { code: str(b.code, 'code', { max: 40 }), nameAr: str(b.nameAr, 'nameAr', { max: 100 }), nameEn: str(b.nameEn, 'nameEn', { max: 100 }), dutiesAr: b.dutiesAr ? String(b.dutiesAr).slice(0, 4000) : '', dutiesEn: b.dutiesEn ? String(b.dutiesEn).slice(0, 4000) : '', landing: b.landing ?? null, permissions: Array.isArray(b.permissions) ? b.permissions.map((p: unknown) => String(p)) : [], copyFrom: b.copyFrom ? String(b.copyFrom) : undefined }); });

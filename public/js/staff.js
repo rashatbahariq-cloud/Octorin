@@ -30,6 +30,7 @@ const ROUTES = [
   { id: 'accounting', perm: ['finance.manage', 'finance.approve'], mod: 'finance', fn: 'accounting', g: 'g.finance' },
   { id: 'cycles', perm: ['cycles.manage', 'cycles.approve'], mod: 'finance', fn: 'cycles', g: 'g.finance' },
   { id: 'clearing', perm: ['clearing.manage'], mod: 'finance', fn: 'clearing', g: 'g.finance' },
+  { id: 'profit', perm: ['profit.view'], mod: 'finance', fn: 'profit', g: 'g.finance' },
   { id: 'approvals', perm: ['exceptions.approve', 'tx.correct.approve', 'funding.approve', 'prices.approve', 'contract.approve', 'visitor.approve', 'disputes.approve'], mod: 'control', fn: 'approvals', g: 'g.control' },
   { id: 'alerts', perm: ['alerts.view'], mod: 'control', fn: 'alerts', g: 'g.control' },
   { id: 'disputes', perm: ['disputes.create', 'disputes.decide', 'disputes.approve'], mod: 'control', fn: 'disputes', g: 'g.control' },

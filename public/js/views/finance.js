@@ -1,5 +1,6 @@
 import { h, table, sBadge, modal, guard, formEl, badge } from '../lib/ui.js';
 import { num, dt } from '../lib/i18n.js';
+import { qstr } from '../lib/api.js';
 
 const opts = (rows, lang) => rows.map((r) => ({ v: r.id, l: lang === 'ar' ? r.name_ar : r.name_en }));
 const saveBtn = (fn, after, label) => ({ label, cls: 'pri', run: async () => { const x = await fn(); if (x) { after?.(); return true; } return false; } });
@@ -105,4 +106,56 @@ export async function clearing({ api, t, can, lang }) {
   }
   await load();
   return h('div', {}, h('h1', {}, t('nav.clearing')), h('p', { class: 'muted' }, t('cl.help')), h('div', { class: 'row card', style: 'margin-bottom:.8rem' }, f.el, h('button', { class: 'btn pri', onclick: load }, t('common.show'))), out);
+}
+
+/** Profit accounting: management only (permissions profit.*). Selling price comes from the Prices screen; station cost price is proposed/approved here. */
+export async function profit({ api, t, can, lang, go }) {
+  const [ref, st] = await Promise.all([api.get('/api/ref'), api.get('/api/stations')]);
+  const f = { from: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), to: today(), stationId: '', fuelTypeId: '' };
+  const out = h('div', {});
+  const money = (v) => (v == null || v === '' ? '—' : num(v, 3));
+  const pct = (v) => (v == null ? '—' : v + '%');
+  const sign = (v) => h('span', { class: Number(v) < 0 ? 'bad-t' : '', style: Number(v) < 0 ? 'color:var(--bad)' : '' }, money(v));
+  const fuelName = (code) => ref.fuelTypes.find((x) => x.code === code)?.[lang === 'ar' ? 'name_ar' : 'name_en'] || code;
+  const cols = (first) => [first, { label: t('pf.liters'), num: true, render: (r) => num(r.liters) }, { label: t('pf.avgSell'), num: true, render: (r) => money(r.avg_sell) }, { label: t('pf.avgCost'), num: true, render: (r) => money(r.avg_cost) },
+    { label: t('pf.revenue'), num: true, render: (r) => money(r.revenue) }, { label: t('pf.cost'), num: true, render: (r) => money(r.cost) }, { label: t('pf.profit'), num: true, render: (r) => sign(r.profit) },
+    { label: t('pf.margin'), num: true, render: (r) => pct(r.margin_pct) }, { label: t('pf.uncosted'), num: true, render: (r) => Number(r.uncosted_liters) ? h('span', { style: 'color:var(--warn)' }, num(r.uncosted_liters)) : '0' }];
+  function costForm(pre = {}) {
+    const fm = formEl([{ name: 'stationId', label: t('f.station'), type: 'select', value: pre.stationId || '', options: st.map((s) => ({ v: s.id, l: s.code })) }, { name: 'fuelTypeId', label: t('f.fuel'), type: 'select', value: pre.fuelTypeId || '', options: ref.fuelTypes.map((x) => ({ v: x.id, l: lang === 'ar' ? x.name_ar : x.name_en })) },
+      { name: 'price', label: t('pf.costPrice'), type: 'number', step: '0.001', required: true }, { name: 'effectiveFrom', label: t('f.from'), type: 'datetime-local', value: new Date().toISOString().slice(0, 16) }, { name: 'notes', label: t('f.notes'), optional: true }]);
+    modal(t('pf.addCost'), h('div', {}, fm.el, h('p', { class: 'muted' }, t('pf.costNote'))), [saveBtn(() => { const v = fm.values(); v.effectiveFrom = new Date(v.effectiveFrom).toISOString(); return guard(() => api.post('/api/profit/costs', v), t('common.saved')); }, load, t('common.save')), { label: t('common.cancel') }]);
+  }
+  async function drill(stationId, name) {
+    const rows = await guard(() => api.get('/api/profit/transactions?' + qstr({ ...f, stationId })));
+    if (rows) modal(`${t('pf.details')} — ${name}`, table([{ label: 'TX', render: (r) => h('span', { class: 'ltr' }, r.tx_no) }, { label: t('f.date'), render: (r) => dt(r.occurred_at) }, { label: t('f.fuel'), key: 'fuel' }, { label: t('pf.liters'), num: true, render: (r) => num(r.liters) }, { label: t('pf.sell'), num: true, render: (r) => money(r.sell_price) }, { label: t('pf.costPrice'), num: true, render: (r) => money(r.cost_price) }, { label: t('pf.profit'), num: true, render: (r) => r.profit == null ? t('pf.uncostedShort') : sign(r.profit) }], rows), [{ label: t('common.close') }]);
+  }
+  async function load() {
+    const [r, costs] = await Promise.all([api.get('/api/profit?' + qstr(f)), api.get('/api/profit/costs')]);
+    const s = r.summary;
+    const kpi = (v, l, cls = '') => h('div', { class: 'card kpi' }, h('div', { class: 'v ' + cls }, v), h('div', { class: 'l' }, l));
+    const pending = costs.filter((c) => c.status === 'pending');
+    out.replaceChildren(
+      h('div', { class: 'grid g4' }, kpi(money(s.revenue), t('pf.revenue')), kpi(money(s.cost), t('pf.cost')), kpi(money(s.profit), t('pf.profit')), kpi(pct(s.margin_pct), t('pf.margin')), kpi(num(s.liters), t('pf.liters')), kpi(money(s.profit_per_liter), t('pf.perLiter'))),
+      Number(s.uncosted_liters) ? h('div', { class: 'card', style: 'border-inline-start:4px solid var(--warn);margin-top:.8rem' }, t('pf.uncostedWarn', { l: num(s.uncosted_liters), v: money(s.uncosted_value) })) : null,
+      h('h2', {}, t('pf.current')), h('p', { class: 'muted' }, t('pf.currentHelp')),
+      table([{ label: t('f.station'), key: 'station' }, { label: t('f.fuel'), render: (x) => fuelName(x.fuel) }, { label: t('pf.sell'), num: true, render: (x) => money(x.sell_price) }, { label: t('pf.costPrice'), num: true, render: (x) => x.cost_price == null ? h('span', { class: 'muted' }, t('pf.notSet')) : money(x.cost_price) }, { label: t('pf.perLiter'), num: true, render: (x) => x.margin_per_liter == null ? '—' : sign(x.margin_per_liter) },
+        { label: '', render: (x) => can('profit.manage') ? h('button', { class: 'btn sm', onclick: () => costForm({ stationId: st.find((y) => y.code === x.station)?.id, fuelTypeId: ref.fuelTypes.find((y) => y.code === x.fuel)?.id }) }, t('pf.setCost')) : '' }], r.current),
+      pending.length ? h('h2', {}, t('pf.pending')) : null,
+      pending.length ? table([{ label: t('f.station'), key: 'station_code' }, { label: t('f.fuel'), key: 'fuel_code' }, { label: t('pf.costPrice'), num: true, render: (x) => money(x.price) }, { label: t('f.from'), render: (x) => dt(x.effective_from) }, { label: t('pf.by'), key: 'created_by_name' },
+        { label: '', render: (x) => can('profit.approve') ? h('div', { class: 'row' }, h('button', { class: 'btn sm pri', onclick: async () => { await guard(() => api.post(`/api/profit/costs/${x.id}/decision`, { approve: true }), t('common.saved')); load(); } }, t('act.approve')), h('button', { class: 'btn sm bad', onclick: async () => { await guard(() => api.post(`/api/profit/costs/${x.id}/decision`, { approve: false }), t('common.saved')); load(); } }, t('act.reject'))) : '' }], pending) : null,
+      h('h2', {}, t('pf.byStation')), table([...cols({ label: t('f.station'), render: (x) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); drill(x.station_id, x.station); } }, x.station) })], r.byStation),
+      h('h2', {}, t('pf.byStationFuel')), table(cols({ label: t('f.station'), render: (x) => x.station + ' · ' + fuelName(x.fuel) }), r.byStationFuel),
+      h('h2', {}, t('pf.byFuel')), table(cols({ label: t('f.fuel'), render: (x) => fuelName(x.fuel) }), r.byFuel),
+      h('h2', {}, t('pf.byMonth')), table(cols({ label: t('pf.month'), key: 'month' }), r.byMonth),
+      h('p', { class: 'muted', style: 'margin-top:1rem' }, t('pf.note')),
+      h('details', { class: 'card' }, h('summary', {}, t('pf.costHistory')), table([{ label: t('f.station'), key: 'station_code' }, { label: t('f.fuel'), key: 'fuel_code' }, { label: t('pf.costPrice'), num: true, render: (x) => money(x.price) }, { label: t('f.from'), render: (x) => dt(x.effective_from) }, { label: t('f.to'), render: (x) => x.effective_to ? dt(x.effective_to) : '—' }, { label: t('f.status'), render: (x) => sBadge(x.status) }, { label: t('pf.by'), render: (x) => x.created_by_name + (x.approved_by_name ? ' → ' + x.approved_by_name : '') }], costs)));
+  }
+  const filt = h('div', { class: 'card row' },
+    h('div', {}, h('label', {}, t('f.from')), h('input', { type: 'date', value: f.from, onchange: (e) => { f.from = e.target.value; load(); } })), h('div', {}, h('label', {}, t('f.to')), h('input', { type: 'date', value: f.to, onchange: (e) => { f.to = e.target.value; load(); } })),
+    h('div', {}, h('label', {}, t('f.station')), h('select', { onchange: (e) => { f.stationId = e.target.value; load(); } }, h('option', { value: '' }, t('common.all')), ...st.map((s) => h('option', { value: s.id }, s.code)))),
+    h('div', {}, h('label', {}, t('f.fuel')), h('select', { onchange: (e) => { f.fuelTypeId = e.target.value; load(); } }, h('option', { value: '' }, t('common.all')), ...ref.fuelTypes.map((x) => h('option', { value: x.id }, lang === 'ar' ? x.name_ar : x.name_en)))));
+  const exp = (format) => async () => { const body = await guard(() => api.raw('GET', '/api/profit?' + qstr({ ...f, lang, format }))); if (!body) return; const type = format === 'csv' ? 'text/csv' : 'text/html'; const url = URL.createObjectURL(new Blob([body], { type })); if (format === 'csv') { const a = h('a', { href: url, download: 'profit.csv' }); document.body.append(a); a.click(); a.remove(); } else window.open(url, '_blank'); };
+  await load();
+  return h('div', {}, h('div', { class: 'row sb' }, h('h1', {}, t('nav.profit')), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => go('prices') }, t('pf.sellPrices')), h('button', { class: 'btn', onclick: exp('csv') }, 'CSV'), h('button', { class: 'btn', onclick: exp('html') }, t('common.print')), can('profit.manage') ? h('button', { class: 'btn gold', onclick: () => costForm() }, '+ ', t('pf.addCost')) : null)),
+    h('p', { class: 'muted' }, t('pf.intro')), filt, out);
 }
