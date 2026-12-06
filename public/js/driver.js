@@ -1,5 +1,5 @@
 import { makeApi, session, saveSession, deviceUid } from './lib/api.js';
-import { init, t, setLang, getLang, stored, num, dt } from './lib/i18n.js';
+import { applyTexts, init, t, setLang, getLang, stored, num, dt } from './lib/i18n.js';
 import { h, toast, errMsg, modal, sBadge, brandHero } from './lib/ui.js';
 import { dict, LANGS } from './lang/driver.js';
 
@@ -7,6 +7,7 @@ const APP = 'driver';
 const codes = LANGS.map((l) => l.code);
 init(dict, { initial: stored(APP, codes, 'ar') });
 const theme = localStorage.getItem('mrs.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+applyTexts(APP, () => render());
 document.documentElement.dataset.theme = theme;
 
 const api = makeApi(APP, { onUnauthorized: () => { saveSession(APP, null); render(); } });

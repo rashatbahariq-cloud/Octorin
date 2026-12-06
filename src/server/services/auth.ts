@@ -125,12 +125,12 @@ export async function login(db: Db, cfg: Config, input: LoginInput) {
 
 export async function profile(t: Tx, userId: string) {
   const u = (await t.query<any>('SELECT id, username, full_name, phone, preferred_language, station_id, governorate_id, mfa_enabled, must_change_password FROM users WHERE id=$1', [userId])).rows[0];
-  const roles = (await t.query<any>('SELECT r.code, r.name_ar, r.name_en, r.app FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1', [userId])).rows;
+  const roles = (await t.query<any>('SELECT r.code, r.name_ar, r.name_en, r.app, r.landing FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1', [userId])).rows;
   const perms = (await t.query<any>(
     'SELECT DISTINCT rp.permission FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id WHERE ur.user_id=$1', [userId])).rows.map((r) => r.permission);
   return {
     id: u.id, username: u.username, fullName: u.full_name, phone: u.phone, language: u.preferred_language,
-    stationId: u.station_id, governorateId: u.governorate_id, mfaEnabled: u.mfa_enabled, mustChangePassword: !!u.must_change_password, roles, permissions: perms,
+    stationId: u.station_id, governorateId: u.governorate_id, mfaEnabled: u.mfa_enabled, mustChangePassword: !!u.must_change_password, roles, permissions: perms, landing: roles.find((r: any) => r.landing)?.landing ?? null,
   };
 }
 

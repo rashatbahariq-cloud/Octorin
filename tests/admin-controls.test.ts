@@ -65,7 +65,7 @@ test('contracts: defaults seeded; only contracts.manage edits; versions kept; st
   const admin = await login(c, 'demo_admin'), acct = await login(c, 'demo_acc'), ro = await login(c, 'demo_ro');
   assert.equal((await ro.call('GET', '/api/contracts')).status, 403);
   const list = (await admin.call('GET', '/api/contracts')).body as any[];
-  assert.deepEqual(list.map((x) => x.code).sort(), ['station', 'un_party']);
+  assert.deepEqual(list.map((x) => x.code).filter((x) => !x.startsWith('role_')).sort(), ['station', 'un_party']);
   assert.ok(Number(list[0].placeholders) > 10);
   const cur = (await admin.call('GET', '/api/contracts/un_party')).body;
   assert.equal(cur.version, 1);
@@ -85,4 +85,78 @@ test('contracts: defaults seeded; only contracts.manage edits; versions kept; st
   assert.ok(!(await admin.call('GET', '/api/contracts/un_party')).body.body.includes('UN-2026-001'));
   const a = (await c.db.query<any>(`SELECT data FROM audit_logs WHERE action='contract.update' ORDER BY id`)).rows;
   assert.equal(a.length, 2);
+});
+
+test('every built-in role has its own editable contract; custom roles: create → contract + landing + MFA flag → use → delete', async () => {
+  const admin = await login(c, 'demo_admin'), ops = await login(c, 'demo_ops');
+  const list = (await admin.call('GET', '/api/contracts')).body as any[];
+  const roleContracts = list.filter((x) => x.code.startsWith('role_')).map((x) => x.code);
+  for (const code of ['super_admin', 'executive_manager', 'operations_manager', 'financial_manager', 'accountant', 'internal_auditor', 'read_only', 'station_manager', 'station_employee', 'driver']) assert.ok(roleContracts.includes('role_' + code), `contract for ${code}`);
+  const sm = (await admin.call('GET', '/api/contracts/role_station_employee')).body;
+  assert.match(sm.body, /fuel\.authorize/); assert.match(sm.title_ar, /تعهد/);
+
+  assert.equal((await ops.call('POST', '/api/roles', { code: 'x_role', nameAr: 'س', nameEn: 'x', permissions: [] })).status, 403);
+  assert.equal((await admin.call('POST', '/api/roles', { code: 'Bad Code', nameAr: 'س', nameEn: 'x', permissions: [] })).body.error, 'BAD_ROLE_CODE');
+  const mk = await admin.call('POST', '/api/roles', { code: 'fuel_clerk', nameAr: 'كاتب وقود', nameEn: 'Fuel clerk', dutiesAr: 'تسجيل الصادر', landing: 'transactions', permissions: ['fuel.view', 'reports.view'] });
+  assert.equal(mk.status, 200); assert.equal(mk.body.requiresMfa, false);
+  assert.equal((await admin.call('POST', '/api/roles', { code: 'fuel_clerk', nameAr: 'a', nameEn: 'b', permissions: [] })).body.error, 'ROLE_EXISTS');
+  assert.equal((await admin.call('POST', '/api/roles', { code: 'bad_perm', nameAr: 'a', nameEn: 'b', permissions: ['nope'] })).body.error, 'UNKNOWN_PERMISSION');
+  assert.equal((await admin.call('POST', '/api/roles', { code: 'bad_land', nameAr: 'a', nameEn: 'b', landing: 'nowhere', permissions: [] })).body.error, 'UNKNOWN_SCREEN');
+  const rc = (await admin.call('GET', '/api/contracts/role_fuel_clerk')).body;
+  assert.match(rc.body, /تسجيل الصادر/); assert.match(rc.body, /`fuel\.view`/);
+  // sensitive permission flips the MFA requirement on a custom role
+  assert.equal((await admin.call('PUT', '/api/roles/fuel_clerk/permissions', { permissions: ['fuel.view', 'users.manage'] })).status, 200);
+  assert.equal(((await admin.call('GET', '/api/roles')).body.roles as any[]).find((r) => r.code === 'fuel_clerk').requiresMfa, true);
+  // user with the custom role gets the configured landing screen
+  const uid = (await admin.call('POST', '/api/users', { username: 'clerk_t1', password: 'Clerk-Passw0rd!x', fullName: 'T Clerk', roleCodes: ['fuel_clerk'] })).body.id;
+  assert.ok(uid);
+  const me = await c.db.query<any>(`SELECT r.landing FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1`, [uid]);
+  assert.equal(me.rows[0].landing, 'transactions');
+  assert.equal((await admin.call('DELETE', '/api/roles/fuel_clerk')).body.error, 'ROLE_IN_USE');
+  assert.equal((await admin.call('DELETE', '/api/roles/accountant')).body.error, 'ROLE_LOCKED');
+  await c.db.query(`DELETE FROM user_roles WHERE user_id=$1`, [uid]);
+  assert.equal((await admin.call('DELETE', '/api/roles/fuel_clerk')).status, 200);
+  assert.equal((await admin.call('GET', '/api/contracts/role_fuel_clerk')).status, 404);
+  // editing a built-in role's name/duties and regenerating its contract
+  assert.equal((await admin.call('PUT', '/api/roles/accountant', { dutiesAr: 'مطابقة الحسابات يومياً', landing: 'accounting' })).status, 200);
+  assert.equal((await admin.call('POST', '/api/contracts/role_accountant/reset')).status, 200);
+  assert.match((await admin.call('GET', '/api/contracts/role_accountant')).body.body, /مطابقة الحسابات يومياً/);
+  assert.equal((await admin.call('PUT', '/api/roles/accountant', { landing: null })).status, 200);
+});
+
+test('full editability: edit user (name/role/station), temp-password reset, edit driver, interface text overrides (audited, public)', async () => {
+  const admin = await login(c, 'demo_admin'), ops = await login(c, 'demo_ops');
+  const users = (await admin.call('GET', '/api/users')).body as any[];
+  const w = users.find((x) => x.username === 'demo_krb_w2'); assert.ok(w);
+  assert.equal((await ops.call('PUT', `/api/users/${w.id}`, { fullName: 'x' })).status, 403);
+  assert.equal((await admin.call('PUT', `/api/users/${w.id}`, { fullName: 'DEMO Karbala Worker 2 (edited)', roleCodes: ['station_manager'] })).status, 200);
+  const after = ((await admin.call('GET', '/api/users')).body as any[]).find((x) => x.id === w.id);
+  assert.equal(after.full_name, 'DEMO Karbala Worker 2 (edited)'); assert.equal(after.roles, 'station_manager');
+  assert.equal((await admin.call('PUT', `/api/users/${w.id}`, { roleCodes: ['nope'] })).body.error, 'UNKNOWN_ROLE');
+  assert.equal((await admin.call('PUT', `/api/users/${w.id}`, { roleCodes: ['driver'] })).body.error, 'DRIVER_ROLE_FIXED');
+  const me = ((await admin.call('GET', '/api/users')).body as any[]).find((x) => x.username === 'demo_admin');
+  assert.equal((await admin.call('PUT', `/api/users/${me.id}`, { roleCodes: ['read_only'] })).body.error, 'SELF_ACTION');
+  assert.equal((await admin.call('PUT', `/api/users/${w.id}`, { roleCodes: ['station_employee'], fullName: 'DEMO Karbala Worker 2' })).status, 200);
+  const rp = await admin.call('POST', `/api/users/${w.id}/reset-password`);
+  assert.equal(rp.status, 200); assert.ok(rp.body.temporaryPassword.length >= 12);
+  const lg = await c.app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'demo_krb_w2', password: rp.body.temporaryPassword, deviceUid: 'dev-temp-pw-0001', app: 'staff' } });
+  assert.equal(lg.statusCode, 200); assert.equal(lg.json().mustChangePassword, true);
+  assert.equal((await admin.call('POST', `/api/users/${me.id}/reset-password`)).body.error, 'SELF_ACTION');
+
+  const drivers = (await admin.call('GET', '/api/drivers')).body as any[]; const d = drivers[0];
+  assert.equal((await admin.call('PUT', `/api/drivers/${d.id}`, { phone: '07700000001', orgUnit: 'Unit X' })).status, 200);
+  const d2 = ((await admin.call('GET', '/api/drivers')).body as any[]).find((x) => x.id === d.id); assert.equal(d2.phone, '07700000001'); assert.equal(d2.org_unit, 'Unit X');
+
+  // interface texts
+  assert.equal((await ops.call('GET', '/api/texts')).status, 403);
+  assert.equal((await admin.call('PUT', '/api/texts/staff/nav.audit', { values: { ar: 'سجل الرقابة', en: 'Audit trail', fr: 'x' } })).status, 422);
+  assert.equal((await admin.call('PUT', '/api/texts/staff/nav.audit', { values: { ar: 'سجل الرقابة', en: 'Audit trail' } })).status, 200);
+  assert.equal((await admin.call('PUT', '/api/texts/driver/act.approve', { values: { fr: 'Valider cette opération', zh: '确认操作' } })).status, 200);
+  const pub = (await c.app.inject({ method: 'GET', url: '/api/public/texts' })).json();
+  assert.equal(pub.staff['nav.audit'].ar, 'سجل الرقابة'); assert.equal(pub.driver['act.approve'].fr, 'Valider cette opération');
+  assert.equal((await admin.call('DELETE', '/api/texts/staff/nav.audit')).status, 200);
+  assert.equal(((await c.app.inject({ method: 'GET', url: '/api/public/texts' })).json().staff['nav.audit']), undefined);
+  await admin.call('DELETE', '/api/texts/driver/act.approve');
+  const a = (await c.db.query<any>(`SELECT action FROM audit_logs WHERE action IN ('user.update','user.password_reset','driver.update','text.update','text.reset')`)).rows.map((r: any) => r.action);
+  for (const x of ['user.update', 'user.password_reset', 'driver.update', 'text.update', 'text.reset']) assert.ok(a.includes(x), x);
 });

@@ -1,5 +1,5 @@
 import { h, toast, errMsg, guard, sBadge, sha256Hex, badge } from '../lib/ui.js';
-import { canScan, scanOnce } from '../lib/scan.js';
+import { canScan, scanOnce, scanFile } from '../lib/scan.js';
 import { num, dt } from '../lib/i18n.js';
 
 const b64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
@@ -27,7 +27,8 @@ export default async function ({ api, t, lang }) {
     };
     return h('div', { class: 'card' }, h('h2', {}, t('st.step1')), h('p', { class: 'muted' }, t('st.qrHelp')),
       h('div', { class: 'row' }, h('div', { style: 'flex:1;min-width:220px' }, qr), h('button', { class: 'btn pri', onclick: () => qr.value.trim() && lookup(qr.value.trim()) }, t('st.lookup')),
-        canScan() ? h('button', { class: 'btn gold', onclick: async () => { video.classList.remove('hidden'); ctl = new AbortController(); try { const v = await scanOnce(video, ctl.signal); video.classList.add('hidden'); if (v) lookup(v); } catch (e) { video.classList.add('hidden'); toast(t('st.camDenied'), 'bad'); } } }, '📷 ', t('st.scan')) : h('span', { class: 'muted' }, t('st.noScan'))), video);
+        canScan() ? h('button', { class: 'btn gold', onclick: async () => { video.classList.remove('hidden'); ctl = new AbortController(); try { const v = await scanOnce(video, ctl.signal); video.classList.add('hidden'); if (v) lookup(v); } catch (e) { video.classList.add('hidden'); toast(t('st.camDenied'), 'bad'); } } }, '📷 ', t('st.scan')) : null,
+        (() => { const f = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'hidden', onchange: async () => { const file = f.files[0]; if (!file) return; const v = await scanFile(file).catch(() => null); f.value = ''; if (v) lookup(v); else toast(t('st.noQrInPhoto'), 'bad'); } }); return h('span', {}, f, h('button', { class: 'btn', onclick: () => f.click() }, '🖼 ', t('st.scanPhoto'))); })()), video);
   }
 
   function step15() {

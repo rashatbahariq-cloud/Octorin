@@ -71,3 +71,10 @@ Reproduce: see `README.md`. The seeded data is **DEMO** data only.
 ## Devices & translations (latest round)
 - `tests/e2e/devices.cjs`: 13 emulated profiles (iPhone SE/13/14 Pro Max, Pixel 7, Galaxy S9+, a 280px foldable, iPhone landscape, iPad Mini/Pro, Galaxy Tab, laptop and 1080p/1440p desktops). Checks sideways overflow, console/network errors, raw i18n keys, 16px inputs (iOS zoom), touch targets, logo rendering, RTL/LTR, contract editor fit. Result: all profiles pass. Real bug found and fixed: the closed navigation drawer made pages scroll sideways on phones. Chromium emulation only: real iOS Safari/Android devices are still to be field-tested.
 - Translation gates in `tests/i18n.test.ts` (script per language, placeholder parity, no untranslated copies) plus a read-through of all driver strings (Spanish "dispute" changed to the legal term "impugnar"). Not a substitute for a native speaker's review.
+
+## QR / roles / editability (latest round)
+- `tests/qr.test.ts`: label decoding at 3–10 px modules, rotation, skew, noise, blur, inversion, damage; never returns a wrong string.
+- `tests/e2e/scan.cjs`: real getUserMedia (fake camera fed with the vehicle label) read by jsQR with BarcodeDetector removed (iPhone-like), photo path, no-QR photo message. Found and fixed: iPhone/Firefox had no live scan at all (native detector only).
+- `tests/e2e/role-landing.cjs`: admin-created role → user lands on its configured screen, menu limited to its permissions, other screens refused.
+- `admin-controls.test.ts`: custom roles (create/MFA flag/delete rules), per-role contracts, user/driver edit, temp password, text overrides, all audited.
+- Not tested: physical camera quality in sunlight/at night on real phones; 1D barcodes are not used (QR only).

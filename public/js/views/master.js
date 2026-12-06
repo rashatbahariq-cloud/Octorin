@@ -42,7 +42,12 @@ export async function drivers({ api, t, can, lang }) {
   async function load() {
     const rows = await api.get('/api/drivers');
     out.replaceChildren(table([{ label: t('f.name'), render: (r) => [r.full_name, r.is_demo ? badge('DEMO', 'warn') : null] }, { label: t('login.user'), render: (r) => h('span', { class: 'ltr' }, r.username) }, { label: t('f.phone'), render: (r) => h('span', { class: 'ltr' }, r.phone) }, { label: t('f.status'), render: (r) => sBadge(r.status) },
-      { label: '', render: (r) => can('master.write') ? h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => authz(r) }, t('d.authorize')), h('button', { class: 'btn sm', onclick: async () => { await guard(() => api.put(`/api/drivers/${r.id}/status`, { status: r.status === 'active' ? 'suspended' : 'active' }), t('common.saved')); load(); } }, r.status === 'active' ? t('d.suspend') : t('d.activate'))) : '' }], rows));
+      { label: '', render: (r) => can('master.write') ? h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => authz(r) }, t('d.authorize')), h('button', { class: 'btn sm', onclick: () => editDriver(r) }, t('common.edit')), h('button', { class: 'btn sm', onclick: async () => { await guard(() => api.put(`/api/drivers/${r.id}/status`, { status: r.status === 'active' ? 'suspended' : 'active' }), t('common.saved')); load(); } }, r.status === 'active' ? t('d.suspend') : t('d.activate'))) : '' }], rows));
+  }
+  function editDriver(d) {
+    const f = formEl([{ name: 'fullName', label: t('f.name'), value: d.full_name, required: true }, { name: 'phone', label: t('f.phone'), value: d.phone, dir: 'ltr' }, { name: 'employeeNo', label: t('f.empNo'), value: d.employee_no || '', optional: true, dir: 'ltr' }, { name: 'orgUnit', label: t('f.orgUnit'), value: d.org_unit || '', optional: true },
+      { name: 'governorateId', label: t('f.gov'), type: 'select', optional: true, value: d.governorate_id || '', options: ref.governorates.map((g) => ({ v: g.id, l: lang === 'ar' ? g.name_ar : g.name_en })) }]);
+    modal(`${t('common.edit')} — ${d.full_name}`, f.el, [{ label: t('common.save'), cls: 'pri', run: async () => { const v = f.values(); const x = await guard(() => api.put(`/api/drivers/${d.id}`, { fullName: v.fullName, phone: v.phone, employeeNo: v.employeeNo || null, orgUnit: v.orgUnit || null, governorateId: v.governorateId || null }), t('common.saved')); if (x) { load(); return true; } return false; } }, { label: t('common.cancel') }]);
   }
   function authz(d) {
     const now = new Date(), end = new Date(Date.now() + 30 * 864e5);

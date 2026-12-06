@@ -2,6 +2,15 @@
 let dict = {}, lang = 'ar', fallback = 'en';
 export const RTL = new Set(['ar']);
 export function init(d, { initial, fb = 'en' } = {}) { dict = d; fallback = fb; setLang(initial || lang); }
+// Admin-edited texts (Texts screen): applied from the local cache instantly, refreshed from the server in the background.
+export function applyTexts(app, onChange) {
+  const merge = (o) => { let n = 0; for (const [k, v] of Object.entries(o || {})) { dict[k] = { ...(dict[k] || {}), ...v }; n++; } return n; };
+  let cached = null; try { cached = localStorage.getItem('mrs.texts.' + app); if (cached) merge(JSON.parse(cached)); } catch { /* ignore */ }
+  fetch('/api/public/texts').then((r) => r.json()).then((all) => {
+    const mine = all?.[app] || {}, s = JSON.stringify(mine);
+    if (s !== (cached || '{}')) { try { localStorage.setItem('mrs.texts.' + app, s); } catch { /* ignore */ } merge(mine); onChange?.(); }
+  }).catch(() => {});
+}
 export function setLang(l) {
   lang = l; document.documentElement.lang = l; document.documentElement.dir = RTL.has(l) ? 'rtl' : 'ltr';
   localStorage.setItem('mrs.lang.' + (document.documentElement.dataset.app || 'staff'), l);

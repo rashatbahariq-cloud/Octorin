@@ -2,6 +2,7 @@ import type { Db, Tx } from '../db.ts';
 import { audit, type Ctx } from '../audit.ts';
 import { E } from '../errors.ts';
 import { randomToken, hashPassword } from '../crypto.ts';
+import { ensureRoleContractFor } from './contracts.ts';
 import { createUser, insertUser, disableUser, revokeDevice, type AuthUser } from './auth.ts';
 
 const ctxOf = (u: AuthUser): Ctx => ({ userId: u.id, roles: u.roles, deviceUid: u.deviceUid ?? undefined });
@@ -311,15 +312,62 @@ export async function confirmHandover(db: Db, u: AuthUser, shiftId: string) {
 // ───────────── Role permission matrix (admin-controlled) ─────────────
 const LOCKED_ROLES = ['super_admin', 'driver'];
 
+export const LANDING_SCREENS = ['dashboard', 'station', 'offline', 'shifts', 'transactions', 'vehicles', 'drivers', 'stations', 'prices', 'wallets', 'funding', 'accounting', 'cycles', 'clearing', 'approvals', 'alerts', 'disputes', 'visitors', 'reports', 'users', 'devices', 'roles', 'contracts', 'settings', 'audit'];
+/** A role holding any of these must use two-factor sign-in (custom roles only; built-in roles keep their seeded flag). */
+const SENSITIVE_PERMS = ['roles.manage', 'users.manage', 'settings.manage', 'contracts.manage', 'finance.manage', 'finance.approve', 'prices.approve', 'funding.approve', 'devices.manage'];
+
 export async function getRoleMatrix(db: Db) {
-  const roles = (await db.query<any>('SELECT id, code, name_ar, name_en, app, requires_mfa FROM roles ORDER BY code')).rows;
+  const roles = (await db.query<any>('SELECT id, code, name_ar, name_en, app, requires_mfa, is_custom, landing, duties_ar, duties_en, (SELECT count(*) FROM user_roles ur WHERE ur.role_id=roles.id)::int users FROM roles ORDER BY is_custom, code')).rows;
   const perms = (await db.query<any>('SELECT code, description FROM permissions ORDER BY code')).rows;
   const grants = (await db.query<any>('SELECT r.code role, rp.permission FROM role_permissions rp JOIN roles r ON r.id=rp.role_id')).rows;
   return {
-    permissions: perms,
-    roles: roles.map((r: any) => ({ code: r.code, name_ar: r.name_ar, name_en: r.name_en, app: r.app, locked: LOCKED_ROLES.includes(r.code),
+    permissions: perms, screens: LANDING_SCREENS,
+    roles: roles.map((r: any) => ({ code: r.code, name_ar: r.name_ar, name_en: r.name_en, app: r.app, locked: LOCKED_ROLES.includes(r.code), custom: r.is_custom, landing: r.landing, dutiesAr: r.duties_ar, dutiesEn: r.duties_en, requiresMfa: r.requires_mfa, users: r.users,
       permissions: grants.filter((g: any) => g.role === r.code).map((g: any) => g.permission).sort() })),
   };
+}
+
+const checkLanding = (l: unknown) => { if (l == null || l === '') return null; if (!LANDING_SCREENS.includes(String(l))) throw E(422, 'UNKNOWN_SCREEN', String(l)); return String(l); };
+
+export async function createRole(db: Db, u: AuthUser, i: { code: string; nameAr: string; nameEn: string; dutiesAr?: string; dutiesEn?: string; landing?: string | null; permissions: string[]; copyFrom?: string }) {
+  if (!/^[a-z][a-z0-9_]{2,39}$/.test(i.code)) throw E(422, 'BAD_ROLE_CODE', 'Use 3-40 lowercase letters, digits or _');
+  return db.tx(async (t) => {
+    if ((await t.query('SELECT 1 FROM roles WHERE code=$1', [i.code])).rowCount) throw E(409, 'ROLE_EXISTS');
+    let perms = i.permissions;
+    if (i.copyFrom) perms = (await t.query<any>('SELECT rp.permission FROM role_permissions rp JOIN roles r ON r.id=rp.role_id WHERE r.code=$1', [i.copyFrom])).rows.map((r: any) => r.permission);
+    perms = [...new Set(perms)].filter((p) => p !== 'driver.self');
+    const known = new Set((await t.query<any>('SELECT code FROM permissions')).rows.map((r: any) => r.code));
+    const bad = perms.filter((p) => !known.has(p)); if (bad.length) throw E(422, 'UNKNOWN_PERMISSION', bad.join(', '));
+    const mfa = perms.some((p) => SENSITIVE_PERMS.includes(p));
+    const r = (await t.query<any>(`INSERT INTO roles (code,name_ar,name_en,app,requires_mfa,is_custom,landing,duties_ar,duties_en) VALUES ($1,$2,$3,'staff',$4,true,$5,$6,$7) RETURNING id`,
+      [i.code, i.nameAr, i.nameEn, mfa, checkLanding(i.landing), i.dutiesAr ?? '', i.dutiesEn ?? ''])).rows[0];
+    for (const p of perms) await t.query('INSERT INTO role_permissions (role_id, permission) VALUES ($1,$2)', [r.id, p]);
+    await ensureRoleContractFor(t, i.code);
+    await audit(t, ctxOf(u), 'role.create', 'role', i.code, { permissions: perms, requiresMfa: mfa });
+    return { ok: true, code: i.code, requiresMfa: mfa };
+  });
+}
+
+export async function updateRole(db: Db, u: AuthUser, code: string, i: { nameAr?: string; nameEn?: string; dutiesAr?: string; dutiesEn?: string; landing?: string | null }) {
+  return db.tx(async (t) => {
+    const r = (await t.query<any>('SELECT id FROM roles WHERE code=$1', [code])).rows[0]; if (!r) throw E(404, 'ROLE_NOT_FOUND');
+    await t.query(`UPDATE roles SET name_ar=COALESCE($2,name_ar), name_en=COALESCE($3,name_en), duties_ar=COALESCE($4,duties_ar), duties_en=COALESCE($5,duties_en), landing=CASE WHEN $6::boolean THEN $7 ELSE landing END WHERE id=$1`,
+      [r.id, i.nameAr ?? null, i.nameEn ?? null, i.dutiesAr ?? null, i.dutiesEn ?? null, i.landing !== undefined, i.landing === undefined ? null : checkLanding(i.landing)]);
+    await audit(t, ctxOf(u), 'role.update', 'role', code, i);
+    return { ok: true };
+  });
+}
+
+export async function deleteRole(db: Db, u: AuthUser, code: string) {
+  return db.tx(async (t) => {
+    const r = (await t.query<any>('SELECT id, is_custom FROM roles WHERE code=$1', [code])).rows[0]; if (!r) throw E(404, 'ROLE_NOT_FOUND');
+    if (!r.is_custom) throw E(403, 'ROLE_LOCKED', 'Built-in roles cannot be deleted');
+    if ((await t.query('SELECT 1 FROM user_roles WHERE role_id=$1', [r.id])).rowCount) throw E(409, 'ROLE_IN_USE', 'Reassign its users first');
+    await t.query('DELETE FROM role_permissions WHERE role_id=$1', [r.id]); await t.query('DELETE FROM roles WHERE id=$1', [r.id]);
+    await t.query(`DELETE FROM contract_template_versions WHERE code=$1`, ['role_' + code]); await t.query(`DELETE FROM contract_templates WHERE code=$1`, ['role_' + code]);
+    await audit(t, ctxOf(u), 'role.delete', 'role', code, {});
+    return { ok: true };
+  });
 }
 
 export async function setRolePermissions(db: Db, u: AuthUser, roleCode: string, permissions: string[]) {
@@ -335,6 +383,7 @@ export async function setRolePermissions(db: Db, u: AuthUser, roleCode: string, 
     const before = (await t.query<any>('SELECT permission FROM role_permissions WHERE role_id=$1', [role.id])).rows.map((r: any) => r.permission).sort();
     await t.query('DELETE FROM role_permissions WHERE role_id=$1', [role.id]);
     for (const p of want) await t.query('INSERT INTO role_permissions (role_id, permission) VALUES ($1,$2)', [role.id, p]);
+    if ((await t.query<any>('SELECT is_custom FROM roles WHERE id=$1', [role.id])).rows[0].is_custom) await t.query('UPDATE roles SET requires_mfa=$2 WHERE id=$1', [role.id, want.some((p) => SENSITIVE_PERMS.includes(p))]);
     await audit(t, ctxOf(u), 'role.permissions_update', 'role', role.id, { role: role.code, added: want.filter((p) => !before.includes(p)), removed: before.filter((p: string) => !want.includes(p)) });
     return { ok: true, role: role.code, permissions: want };
   });
@@ -420,5 +469,75 @@ export async function importAuthorizations(db: Db, u: AuthUser, rows: AuthImport
     }
     await audit(t, ctxOf(u), 'driver_auth.import', 'driver_authorization', undefined, { count: ready.length });
     return { ok: true, dryRun: false, imported: ready.length, problems: [] };
+  });
+}
+
+// ───────────── Editing users / drivers / interface texts ─────────────
+export async function updateUser(db: Db, u: AuthUser, id: string, i: { fullName?: string; phone?: string | null; email?: string | null; stationId?: string | null; governorateId?: string | null; language?: string; roleCodes?: string[] }) {
+  return db.tx(async (t) => {
+    const cur = (await t.query<any>('SELECT id FROM users WHERE id=$1', [id])).rows[0]; if (!cur) throw E(404, 'NOT_FOUND');
+    const isDriver = (await t.query('SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND r.code=$2', [id, 'driver'])).rowCount! > 0;
+    await t.query(`UPDATE users SET full_name=COALESCE($2,full_name), phone=CASE WHEN $3::boolean THEN $4 ELSE phone END, email=CASE WHEN $5::boolean THEN $6 ELSE email END,
+      station_id=CASE WHEN $7::boolean THEN $8::uuid ELSE station_id END, governorate_id=CASE WHEN $9::boolean THEN $10::uuid ELSE governorate_id END, preferred_language=COALESCE($11,preferred_language) WHERE id=$1`,
+      [id, i.fullName ?? null, i.phone !== undefined, i.phone ?? null, i.email !== undefined, i.email ?? null, i.stationId !== undefined, i.stationId ?? null, i.governorateId !== undefined, i.governorateId ?? null, i.language ?? null]);
+    if (isDriver) await t.query('UPDATE drivers SET full_name=COALESCE($2,full_name), phone=CASE WHEN $3::boolean THEN COALESCE($4,phone) ELSE phone END WHERE user_id=$1', [id, i.fullName ?? null, i.phone !== undefined, i.phone ?? null]);
+    if (i.roleCodes) {
+      if (isDriver) throw E(422, 'DRIVER_ROLE_FIXED', 'A driver account keeps the driver role');
+      if (id === u.id) throw E(409, 'SELF_ACTION', 'You cannot change your own roles');
+      const rows = (await t.query<any>('SELECT id, code, app FROM roles WHERE code = ANY($1)', [i.roleCodes])).rows;
+      if (!i.roleCodes.length || rows.length !== i.roleCodes.length) throw E(400, 'UNKNOWN_ROLE');
+      if (rows.some((r: any) => r.app !== 'staff')) throw E(422, 'DRIVER_ROLE_FIXED', 'Only staff roles can be assigned here');
+      await t.query('DELETE FROM user_roles WHERE user_id=$1', [id]);
+      for (const r of rows) await t.query('INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2)', [id, r.id]);
+    }
+    await audit(t, ctxOf(u), 'user.update', 'user', id, { ...i, roleCodes: i.roleCodes ?? undefined });
+    return { ok: true };
+  });
+}
+
+/** Admin-issued temporary password (shown once; the user must change it at next sign-in; all their sessions end). */
+export async function resetUserPassword(db: Db, u: AuthUser, id: string) {
+  if (id === u.id) throw E(409, 'SELF_ACTION', 'Use the account screen to change your own password');
+  const temp = randomToken(12); const hash = await hashPassword(temp);
+  await db.tx(async (t) => {
+    const r = await t.query(`UPDATE users SET password_hash=$2, must_change_password=true, failed_logins=0, locked_until=NULL WHERE id=$1`, [id, hash]);
+    if (!r.rowCount) throw E(404, 'NOT_FOUND');
+    await t.query('UPDATE device_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL', [id]);
+    await audit(t, ctxOf(u), 'user.password_reset', 'user', id, {});
+  });
+  return { temporaryPassword: temp };
+}
+
+export async function updateDriver(db: Db, u: AuthUser, id: string, i: { fullName?: string; phone?: string; employeeNo?: string | null; governorateId?: string | null; orgUnit?: string | null }) {
+  return db.tx(async (t) => {
+    const d = (await t.query<any>(`UPDATE drivers SET full_name=COALESCE($2,full_name), phone=COALESCE($3,phone), employee_no=CASE WHEN $4::boolean THEN $5 ELSE employee_no END,
+      governorate_id=CASE WHEN $6::boolean THEN $7::uuid ELSE governorate_id END, org_unit=CASE WHEN $8::boolean THEN $9 ELSE org_unit END WHERE id=$1 RETURNING user_id`,
+      [id, i.fullName ?? null, i.phone ?? null, i.employeeNo !== undefined, i.employeeNo ?? null, i.governorateId !== undefined, i.governorateId ?? null, i.orgUnit !== undefined, i.orgUnit ?? null])).rows[0];
+    if (!d) throw E(404, 'NOT_FOUND');
+    await t.query('UPDATE users SET full_name=COALESCE($2,full_name), phone=COALESCE($3,phone), governorate_id=CASE WHEN $4::boolean THEN $5::uuid ELSE governorate_id END WHERE id=$1', [d.user_id, i.fullName ?? null, i.phone ?? null, i.governorateId !== undefined, i.governorateId ?? null]);
+    await audit(t, ctxOf(u), 'driver.update', 'driver', id, i);
+    return { ok: true };
+  });
+}
+
+const TEXT_LANGS = ['ar', 'en', 'fr', 'es', 'ru', 'zh'];
+export async function getTextOverrides(db: Db) {
+  const v = (await db.query<any>(`SELECT value FROM system_settings WHERE key='ui_text_overrides'`)).rows[0]?.value;
+  return { staff: v?.staff ?? {}, driver: v?.driver ?? {} } as { staff: Record<string, Record<string, string>>; driver: Record<string, Record<string, string>> };
+}
+export async function setTextOverride(db: Db, u: AuthUser, app: 'staff' | 'driver', key: string, values: Record<string, string> | null) {
+  if (!/^[A-Za-z0-9_.]{1,80}$/.test(key)) throw E(422, 'VALIDATION', 'bad key');
+  return db.tx(async (t) => {
+    const cur = (await t.query<any>(`SELECT value FROM system_settings WHERE key='ui_text_overrides' FOR UPDATE`)).rows[0]?.value ?? { staff: {}, driver: {} };
+    cur[app] ??= {};
+    if (values === null) delete cur[app][key];
+    else {
+      const clean: Record<string, string> = {};
+      for (const [l, v] of Object.entries(values)) { if (!TEXT_LANGS.includes(l) || (app === 'staff' && l !== 'ar' && l !== 'en')) throw E(422, 'VALIDATION', 'bad language ' + l); const s = String(v).trim(); if (s) clean[l] = s.slice(0, 600); }
+      if (Object.keys(clean).length) cur[app][key] = clean; else delete cur[app][key];
+    }
+    await t.query(`INSERT INTO system_settings (key,value) VALUES ('ui_text_overrides',$1::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [JSON.stringify(cur)]);
+    await audit(t, ctxOf(u), values === null ? 'text.reset' : 'text.update', 'text', `${app}:${key}`, { values });
+    return { ok: true };
   });
 }

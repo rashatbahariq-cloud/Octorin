@@ -10,6 +10,7 @@ const MAX_BODY = 200_000;
 
 /** Insert the default drafts on first start (idempotent; never overwrites an edited contract). */
 export async function ensureContractDefaults(db: Db) {
+  await db.tx(async (t) => { for (const r of (await t.query<any>('SELECT code FROM roles ORDER BY code')).rows) await ensureRoleContract(t, r.code); });
   for (const [code, d] of Object.entries(CONTRACT_DEFAULTS)) {
     await db.tx(async (t) => {
       const r = await t.query(`INSERT INTO contract_templates (code,title_ar,title_en,body,version) VALUES ($1,$2,$3,$4,1) ON CONFLICT (code) DO NOTHING`, [code, d.titleAr, d.titleEn, d.body]);
@@ -17,6 +18,74 @@ export async function ensureContractDefaults(db: Db) {
     });
   }
 }
+
+type Q = { query: Db['query'] };
+/** Role agreement drafted from the role's current name, duties and permissions. Admins then edit the text freely. */
+export async function buildRoleContract(q: Q, roleCode: string) {
+  const r = (await q.query<any>('SELECT id, code, name_ar, name_en, app, duties_ar, duties_en FROM roles WHERE code=$1', [roleCode])).rows[0];
+  if (!r) throw E(404, 'ROLE_NOT_FOUND');
+  const perms = (await q.query<any>('SELECT p.code, p.description FROM role_permissions rp JOIN permissions p ON p.code=rp.permission WHERE rp.role_id=$1 ORDER BY p.code', [r.id])).rows;
+  const permLines = perms.length ? perms.map((p: any) => `- \`${p.code}\` — ${p.description}`).join('\n') : '- `[●]`';
+  const driver = r.app === 'driver';
+  const titleAr = `تعهد ومسؤوليات وظيفية — ${r.name_ar}`, titleEn = `Role Undertaking & Responsibilities — ${r.name_en}`;
+  const body = `# ${titleAr}
+## ${titleEn}
+
+> **تنبيه مهم:** هذه **مسودة قالب** وليست مشورة قانونية. كل ما بين \`[●]\` لم يُعتمد بعد وتملؤه الإدارة. تُراجَع قانونياً قبل التوقيع. اسم الشركة يبقى: **المرساة الذهبية للتجارة العامة – UN**.
+
+**رقم الوثيقة:** \`[●]\` **التاريخ:** \`[●]\` **المكان:** \`[●]\`
+
+## 1. الأطراف
+1. **الشركة:** المرساة الذهبية للتجارة العامة – UN — الممثل: \`[●]\` (الصفة: \`[●]\`).
+2. **${driver ? 'السائق' : 'الموظف'}:** \`[الاسم الكامل]\` — الرقم الوظيفي/الهوية: \`[●]\` — الهاتف: \`[●]\` — الدور في النظام: **${r.name_ar}** (\`${r.code}\`)${driver ? '' : ' — الموقع/المحطة/المحافظة: \`[●]\`'}.
+
+## 2. المسؤوليات المناطة بالدور
+${r.duties_ar?.trim() ? r.duties_ar.trim() : driver
+  ? '- قيادة المركبة المخوَّلة له فقط والتعبئة بالنوع والكمية المفوَّضة.\n- تأكيد عملية التعبئة بعد التحقق من المركبة والكمية فقط، وعدم تأكيد عملية لم تتم.\n- الاعتراض على أي عملية غير صحيحة عبر التطبيق.'
+  : '- `[تُكتب مسؤوليات الدور هنا، أو تُملأ من شاشة الصلاحيات ← الدور ← المسؤوليات]`'}
+
+## 3. الصلاحيات الممنوحة في النظام
+تُمنح هذه الصلاحيات على قدر الحاجة الوظيفية، وتُعدَّل بقرار الإدارة، ويُسجَّل كل تعديل في سجل التدقيق:
+${permLines}
+
+## 4. التعهدات
+4.1 استخدام الحساب **شخصياً** وعدم مشاركة اسم المستخدم أو كلمة المرور أو رمز التحقق (OTP) مع أي شخص، وتغيير كلمة المرور المؤقتة فوراً.
+4.2 الالتزام بـ**فصل المهام**: لا يعتمد الشخص عملية أنشأها بنفسه، ولا يحاول تجاوز الضوابط.
+4.3 إبلاغ الإدارة فوراً عند فقد الهاتف/الجهاز أو الاشتباه باختراق الحساب ليُلغى الجهاز.
+4.4 إدخال البيانات بدقة وبالقراءات الفعلية، وعدم تعديل أو إخفاء أي سجل. يُصحَّح الخطأ بقيد عكسي موثّق لا بالتعديل.
+4.5 في حال انقطاع الإنترنت: العمل بالتصاريح دون اتصال الصادرة رسمياً وضمن حدودها فقط.
+4.6 سرّية بيانات الشركة والسائقين والمركبات والأسعار، واستعمالها للتشغيل فقط.
+
+## 5. الرقابة
+يعمل النظام بقواعد تنبيه ومراجعة. **التنبيه إشارة للمراجعة وليس اتهاماً**. يتعاون ${driver ? 'السائق' : 'الموظف'} في المراجعة ويقدّم ما يلزم خلال \`[●]\` أيام.
+
+## 6. الإخلال والجزاءات
+أمثلة الإخلال الجسيم: مشاركة الحساب، التلاعب بالقراءات أو الصور، تأكيد عملية لم تتم، تجاوز الصلاحيات. الجزاءات: \`[تنبيه / إيقاف مؤقت / فسخ / إجراء قانوني]\` وفق \`[●]\`.
+
+## 7. الإنهاء
+عند انتهاء العمل أو الإيقاف يُعطَّل الحساب والأجهزة فوراً، وتُسلَّم أي عهد/بيانات، وتبقى التزامات السرّية سارية \`[●]\`.
+
+## 8. القانون وحل النزاعات
+القانون: \`[●]\`. التسوية الودية أولاً ثم \`[الجهة المختصة]\`. تُعتمد النسخة العربية عند الاختلاف.
+
+## 9. التوقيع
+| الشركة | ${driver ? 'السائق' : 'الموظف'} |
+|---|---|
+| الاسم: \`[●]\` | الاسم: \`[●]\` |
+| الصفة: \`[●]\` | الدور: ${r.name_ar} |
+| التوقيع والختم: | التوقيع: |
+| التاريخ: | التاريخ: |
+`;
+  return { titleAr, titleEn, body };
+}
+
+async function ensureRoleContract(q: Q, code: string) {
+  if ((await q.query('SELECT 1 FROM contract_templates WHERE code=$1', ['role_' + code])).rowCount) return;
+  const c = await buildRoleContract(q, code);
+  await q.query(`INSERT INTO contract_templates (code,title_ar,title_en,body,version) VALUES ($1,$2,$3,$4,1)`, ['role_' + code, c.titleAr, c.titleEn, c.body]);
+  await q.query(`INSERT INTO contract_template_versions (code,version,title_ar,title_en,body,note) VALUES ($1,1,$2,$3,$4,'default draft')`, ['role_' + code, c.titleAr, c.titleEn, c.body]);
+}
+export const ensureRoleContractFor = ensureRoleContract;
 
 export async function listContracts(db: Db) {
   return (await db.query<any>(`SELECT c.code, c.title_ar, c.title_en, c.version, c.updated_at, u.full_name updated_by, length(c.body) size,
@@ -46,7 +115,7 @@ export async function saveContract(db: Db, u: AuthUser, code: string, i: { title
 }
 
 export async function resetContract(db: Db, u: AuthUser, code: string) {
-  const d = CONTRACT_DEFAULTS[code];
+  const d = code.startsWith('role_') ? await buildRoleContract(db, code.slice(5)).then((c) => ({ titleAr: c.titleAr, titleEn: c.titleEn, body: c.body })).catch(() => undefined) : CONTRACT_DEFAULTS[code];
   if (!d) throw E(404, 'CONTRACT_NOT_FOUND');
   return saveContract(db, u, code, { titleAr: d.titleAr, titleEn: d.titleEn, body: d.body, note: 'reset to default draft' });
 }

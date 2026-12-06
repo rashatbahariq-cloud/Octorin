@@ -4,7 +4,7 @@
 نظام ويب (PWA) يعمل بدون اتصال لإدارة وقود ~200 مركبة في أربع محافظات (كربلاء، النجف، السماوة، الديوانية) عبر أربع محطات، بنوعين منفصلين من الوقود (بنزين محسّن، كاز/ديزل).
 A web PWA (offline-capable) for the fuel of ~200 vehicles across four governorates and four stations, with two strictly separated fuel types.
 
-> **Status / الحالة:** working system with real business logic, automated tests (55 passing on both embedded PGlite and PostgreSQL 16) and a browser-verified fueling flow. It is **not yet production-ready**: see [`docs/KNOWN_RISKS.md`](docs/KNOWN_RISKS.md) and [`docs/PENDING_DECISIONS.md`](docs/PENDING_DECISIONS.md) first. All seeded data is **DEMO** data.
+> **Status / الحالة:** working system with real business logic, automated tests (61 passing on both embedded PGlite and PostgreSQL 16) and a browser-verified fueling flow. It is **not yet production-ready**: see [`docs/KNOWN_RISKS.md`](docs/KNOWN_RISKS.md) and [`docs/PENDING_DECISIONS.md`](docs/PENDING_DECISIONS.md) first. All seeded data is **DEMO** data.
 
 ## What it does
 - Two-phase fueling: pre-authorization + reservation → actual quantity, pump before/after, odometer, live pump photo, OTP to the driver, server verification, immutable ledger posting. A QR code alone never authorizes fueling.
@@ -15,7 +15,9 @@ A web PWA (offline-capable) for the fuel of ~200 vehicles across four governorat
 - Inter-governorate clearing, visitor vehicles with permits, operational cycles that cannot close without a documented disposition of leftovers, reconciliation (system vs pump vs invoice vs payment), alert engine (signals, never accusations), disputes.
 - RBAC with 11 roles, segregation of duties, MFA (TOTP) for administrative roles, device revocation, lockout, rate limiting.
 - 18 printable/exportable reports (JSON / CSV / A4 HTML-for-print) with the company header (logo embedded, prints from any device).
-- Contract templates (accredited party / station) editable from the admin UI: versioned, audited, printable with the letterhead. Drafts only; legal review required before signing.
+- Admin can: create/edit/delete roles with their duties and a landing screen; edit users (role, station, name), issue temporary passwords, edit drivers; override any interface text in any language (Texts screen). Financial records are never edited (only reversed with approval), by design.
+- QR scanning on every device: native detector, bundled jsQR fallback (iPhone/Firefox), and read-from-photo; manual entry always available.
+- Contract templates (accredited party / station, plus one agreement per role) editable from the admin UI: versioned, audited, printable with the letterhead. Drafts only; legal review required before signing.
 - Driver UI in the six UN languages (ar, en, fr, es, ru, zh) with an always-visible language button; staff UI in Arabic and English only. RTL/LTR, light/dark.
 
 ## Quick start (development / evaluation)
@@ -25,7 +27,7 @@ Requires Node 22+. No external database is needed: without `DATABASE_URL` the ap
 npm install
 npm run cli -- seed-demo          # DEMO data; prints the demo usernames. Set DEMO_PASSWORD to choose the password.
 MFA_ENFORCE=false npm start       # http://localhost:8080   (driver app: /driver/)
-npm test                          # 55 tests on PGlite
+npm test                          # 61 tests on PGlite
 TEST_DATABASE_URL=postgres://user@host/scratch_db npm test   # same suite on a real PostgreSQL (schema is reset: scratch DB only!)
 npm run typecheck
 # Browser tests (Playwright/Chromium; need a running dev server with MFA_ENFORCE=false and seed-demo):

@@ -16,7 +16,7 @@ const PROFILES = [
   ['iPhone 13 landscape', devices['iPhone 13 landscape']], ['iPad Mini', devices['iPad Mini']], ['iPad Pro 11', devices['iPad Pro 11']], ['Galaxy Tab S4', devices['Galaxy Tab S4']],
   ['Laptop 1280x720', { viewport: { width: 1280, height: 720 } }], ['Desktop 1920x1080', { viewport: { width: 1920, height: 1080 } }], ['Desktop 2560x1440', { viewport: { width: 2560, height: 1440 } }],
 ];
-const ROUTES = ['dashboard', 'station', 'offline', 'shifts', 'transactions', 'vehicles', 'drivers', 'stations', 'prices', 'wallets', 'funding', 'accounting', 'cycles', 'clearing', 'approvals', 'alerts', 'disputes', 'visitors', 'reports', 'users', 'devices', 'roles', 'contracts', 'settings', 'audit', 'account'];
+const ROUTES = ['dashboard', 'station', 'offline', 'shifts', 'transactions', 'vehicles', 'drivers', 'stations', 'prices', 'wallets', 'funding', 'accounting', 'cycles', 'clearing', 'approvals', 'alerts', 'disputes', 'visitors', 'reports', 'users', 'devices', 'roles', 'contracts', 'texts', 'settings', 'audit', 'account'];
 const LANGS = ['ar', 'en', 'fr', 'es', 'ru', 'zh'];
 
 (async () => {
@@ -58,7 +58,7 @@ const LANGS = ['ar', 'en', 'fr', 'es', 'ru', 'zh'];
       await overflow(r);
       const txt = await page.$eval('#view', (e) => e.innerText);
       const raw = txt.match(/\b(st|err|nav|f|common|dash|ct|rl|set|u|dv)\.[a-zA-Z_]+\b/);
-      if (raw) problems.push(`${tag} raw i18n key on ${r}: ${raw[0]}`);
+      if (raw && r !== 'texts') problems.push(`${tag} raw i18n key on ${r}: ${raw[0]}`);
       if (['dashboard', 'transactions', 'roles'].includes(r)) { await inputsOk(r); await targetsOk(r); }
       if (['dashboard', 'contracts'].includes(r)) await page.screenshot({ path: `${OUT}/${name.replace(/\W+/g, '_')}-${r}.png` });
     }

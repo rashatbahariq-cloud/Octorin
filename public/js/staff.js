@@ -1,11 +1,12 @@
 import { makeApi, session, saveSession, deviceUid } from './lib/api.js';
-import { init, t, setLang, getLang, stored } from './lib/i18n.js';
+import { applyTexts, init, t, setLang, getLang, stored } from './lib/i18n.js';
 import { h, toast, errMsg, modal, brandHero } from './lib/ui.js';
 import { dict } from './lang/staff.js';
 import * as sync from './lib/offline.js';
 
 const APP = 'staff';
 init(dict, { initial: stored(APP, ['ar', 'en'], 'ar') });
+applyTexts(APP, () => { if (user) route(); });
 document.documentElement.dataset.theme = localStorage.getItem('mrs.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 
 const root = document.getElementById('app');
@@ -37,6 +38,7 @@ const ROUTES = [
   { id: 'users', perm: ['users.manage'], mod: 'admin', fn: 'users', g: 'g.admin' },
   { id: 'devices', perm: ['devices.manage'], mod: 'admin', fn: 'devices', g: 'g.admin' },
   { id: 'roles', perm: ['roles.manage'], mod: 'admin', fn: 'roles', g: 'g.admin' },
+  { id: 'texts', perm: ['texts.manage'], mod: 'admin', fn: 'texts', g: 'g.admin' },
   { id: 'contracts', perm: ['contracts.manage', 'contract.approve'], mod: 'admin', fn: 'contracts', g: 'g.admin' },
   { id: 'settings', perm: ['settings.manage'], mod: 'admin', fn: 'settings', g: 'g.admin' },
   { id: 'audit', perm: ['audit.view'], mod: 'admin', fn: 'audit', g: 'g.admin' },
@@ -79,9 +81,15 @@ function shell(main, routeId) {
     h('div', { class: 'main' }, nav, h('main', { class: 'content', id: 'view' }, main)));
 }
 
+/** The screen a user lands on: the role's configured screen, else station console for fueling staff, else the first screen their permissions allow. */
+function landing() {
+  const L = ROUTES.find((r) => r.id === user.landing && can(r.perm)); if (L) return L.id;
+  if (can(['fuel.authorize']) && !can(['reports.view'])) return 'station';
+  return ROUTES.find((r) => r.id !== 'account' && can(r.perm))?.id;
+}
 async function route() {
   if (!user) return;
-  const id = (location.hash.replace('#/', '') || '').split('?')[0] || ROUTES.find((r) => can(r.perm))?.id || 'account';
+  const id = (location.hash.replace('#/', '') || '').split('?')[0] || landing() || 'account';
   const r = ROUTES.find((x) => x.id === id && (x.id === 'account' || can(x.perm)));
   if (!r) { root.replaceChildren(shell(h('div', { class: 'card' }, t('common.forbidden')), id)); return; }
   root.replaceChildren(shell(h('div', { class: 'muted' }, t('common.loading')), id));
