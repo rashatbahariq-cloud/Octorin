@@ -1,3 +1,5 @@
+> **تحديث الهوية:** الاسم المعتمد للمنصة الآن **«وكالة EEN»**. إشارات «مرصد الخبر/MARSAD NEWS» في هذا الملف تاريخية، والنماذج في `design/` محدّثة بالاسم الجديد.
+
 # MARSAD NEWS — نظام التصميم v0.1 (مسودة للاعتماد)
 
 الاتجاه: Editorial Luxury + Modern Journalism. النماذج في `design/` (افتحوا `design/index.html` و`design/article.html` في المتصفح).

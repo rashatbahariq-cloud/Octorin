@@ -1,4 +1,4 @@
-/* MARSAD NEWS — Design System v0.1 (Editorial Luxury + Modern Journalism)
+/* EEN Agency — Design System v0.1 (Editorial Luxury + Modern Journalism)
    كل المسافات والاتجاهات منطقية (logical) لدعم RTL/LTR دون نسختين. */
 
 :root {
@@ -90,8 +90,9 @@ a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-under
 .site-header .container { display: flex; align-items: center; gap: var(--space-5); min-block-size: 68px; }
 .logo { display: inline-flex; flex-direction: column; line-height: 1; color: var(--brand); }
 [data-theme="dark"] .logo { color: #fff; }
-.logo b { font-size: 1.6rem; font-weight: 700; letter-spacing: -.01em; }
-.logo small { font-size: .62rem; letter-spacing: .32em; color: var(--accent); margin-block-start: .25rem; font-family: var(--font-en); }
+.logo { flex-direction: row; align-items: center; gap: .6rem; }
+.logo b { font-family: var(--font-en); font-size: 1.75rem; font-weight: 800; letter-spacing: .06em; }
+.logo small { font-size: .85rem; font-weight: 600; color: var(--text-muted); border-inline-end: 2px solid var(--accent); padding-inline-end: .6rem; }
 .nav { display: flex; gap: var(--space-4); overflow-x: auto; scrollbar-width: none; flex: 1; }
 .nav::-webkit-scrollbar { display: none; }
 .nav a { white-space: nowrap; font-weight: 600; font-size: var(--fs-sm); padding-block: .5rem; border-block-end: 2px solid transparent; }
