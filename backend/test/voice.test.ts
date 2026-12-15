@@ -7,7 +7,7 @@ const call = (method: any, url: string, token: string, payload?: any) => app.inj
 const ok = async (p: ReturnType<typeof call>, code = 200) => { const r = await p; expect(r.statusCode, r.body).toBe(code); return r.json(); };
 const today = new Date().toISOString().slice(0, 10);
 let wh: any, cb: any, rubber: any, custA: any, custB: any, custC: any;
-const count = async (table: string) => { const c = owner(); await c.connect(); try { return Number((await c.query(`SELECT count(*) n FROM ${table}`)).rows[0].n); } finally { await c.end(); } };
+const count = async (table: string) => { const c = owner(); await c.connect(); try { return Number((await c.query(`SELECT count(*) n FROM ${table} WHERE tenant_id=(SELECT id FROM tenants WHERE code='voice-t')`)).rows[0].n); } finally { await c.end(); } };
 const parse = (text: string, token = own.accessToken) => ok(call('POST', '/v1/voice/parse', token, { transcript: text, sttEngine: 'device:test' }), 201);
 
 beforeAll(async () => {
