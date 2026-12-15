@@ -1,0 +1,30 @@
+import Fastify from 'fastify';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import { config } from './config.js';
+import { mapError, HttpError } from './errors.js';
+import { authRoutes } from './routes/auth.js';
+import { userRoutes } from './routes/users.js';
+
+export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number } = {}) {
+  const app = Fastify({ logger: opts.logger ?? config.env !== 'test', trustProxy: true, bodyLimit: 2 * 1024 * 1024 });
+  await app.register(helmet);
+  await app.register(cors, { origin: config.corsOrigins.length ? config.corsOrigins : false });
+  await app.register(rateLimit, { max: opts.rateLimitMax ?? 600, timeWindow: '1 minute' });
+
+  app.setErrorHandler((err, req, reply) => {
+    const e = err as any;
+    if (e?.statusCode === 429) return reply.code(429).send({ error: { code: 'rate_limited', message: 'طلبات كثيرة. حاول بعد قليل' } });
+    const he = mapError(err);
+    if (he.status >= 500) req.log.error({ err }, 'unhandled error'); // never swallowed
+    else if (!(err instanceof HttpError) && e?.code) req.log.warn({ code: e.code, constraint: e.constraint }, 'db error mapped');
+    reply.code(he.status).send({ error: { code: he.code, message: he.message, details: he.details, requestId: req.id } });
+  });
+  app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: { code: 'not_found', message: 'المسار غير موجود' } }));
+
+  app.get('/healthz', async () => ({ status: 'ok' }));
+  authRoutes(app);
+  userRoutes(app);
+  return app;
+}
