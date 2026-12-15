@@ -338,7 +338,7 @@ BEGIN
   FOR r IN SELECT * FROM (VALUES
     ('owner','المالك','Owner', '^.*$'),
     ('general_manager','المدير العام','General Manager', '^(?!users\.manage|roles\.manage|support\.grant|export\.data).*$'),
-    ('accountant','المحاسب','Accountant', '^(customers|suppliers|items|warehouses|inventory\.view|purchases\.(view|create)|sales\.(view|create)|weights\.view|cash\.|expenses\.create|accounting\.(view|post_manual)|reports|voice|sync|approvals\.decide).*$'),
+    ('accountant','المحاسب','Accountant', '^(customers|suppliers|items|warehouses|inventory\.view|purchases\.(view|create)|sales\.(view|create)|weights\.view|cash\.(view|receive|pay|shift_close)|expenses\.create|accounting\.(view|post_manual)|reports|voice|sync|approvals\.decide).*$'),
     ('sales_rep','مندوب المبيعات','Sales Representative', '^(customers\.view|customers\.manage|items\.view|warehouses\.view|inventory\.view|sales\.(view|create)|weights\.(view|capture)|voice|sync|cash\.receive).*$'),
     ('supervisor','المشرف','Supervisor', '^(customers\.view|suppliers\.view|items\.view|warehouses\.view|inventory\.(view|transfer|count)|purchases\.(view|create|receive)|sales\.view|weights\.|production\.(view|manage)|expenses\.create|reports\.view|voice|sync).*$'),
     ('production_manager','مدير الإنتاج','Production Manager', '^(items\.view|warehouses\.view|inventory\.(view|transfer|count)|weights\.|production\.|reports\.view|voice|sync).*$'),

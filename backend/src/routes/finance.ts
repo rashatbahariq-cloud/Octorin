@@ -141,7 +141,7 @@ export function financeRoutes(app: FastifyInstance) {
   /** Reconciliation: stock sub-ledger value must equal the inventory GL accounts. */
   tenantRoute(app, 'GET', '/v1/inventory/reconciliation', { perm: 'inventory.view' }, async (ctx) => {
     const stock = (await ctx.c.query('SELECT COALESCE(sum(value),0) v FROM inventory_balances')).rows[0].v;
-    const gl = (await ctx.c.query(`SELECT COALESCE(sum(l.debit - l.credit),0) v FROM journal_entry_lines l JOIN accounts a ON a.id=l.account_id WHERE a.system_key LIKE 'inventory\\_%'`)).rows[0].v;
+    const gl = (await ctx.c.query(`SELECT COALESCE(sum(l.debit - l.credit),0) v FROM journal_entry_lines l JOIN accounts a ON a.id=l.account_id WHERE a.system_key IN ('inventory_raw','inventory_wip','inventory_fg','inventory_scrap')`)).rows[0].v;
     return { stockValue: stock, glValue: gl, difference: D(stock).minus(gl).toFixed(4), reconciled: D(stock).eq(gl) };
   });
   void db; void docPaid;
