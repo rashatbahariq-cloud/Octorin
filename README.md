@@ -1,2 +1,13 @@
-# Octorin
-git init &amp;&amp; git add -A &amp;&amp; git commit -m "OCTORIN"  git branch -M main git remote add origin https://github.com/&lt;اسمك>/octorin.git git push -u origin main
+# SAAS BY OCTORIN
+
+منصة SaaS صناعية متعددة المصانع (إعادة التدوير، الفرم، الكبس، التصنيع) تملكها مؤسسة أوكتورين. تبدأ من العراق وتتسع للمنطقة العربية. ثلاثة منتجات: تطبيق المصنع (Flutter)، لوحة المالك (ويب)، بوابة المطوّر (ويب).
+
+| المجلد | المحتوى |
+|--------|---------|
+| `backend/` | Fastify + PostgreSQL (RLS)، 163 اختباراً |
+| `web/` | لوحة المالك + بوابة المطوّر (React) |
+| `mobile/` | تطبيق Flutter (Android؛ iOS مُولَّد غير مُبنيّ) |
+| `ops/` | نسخ احتياطي/استعادة (مُجرَّبان)، compose/Caddy (غير مُجرَّبين) |
+| `docs/` | المعمارية، ADR، خطة التتبع، الأمن، التشغيل، أدلة المستخدم والمطوّر |
+
+**الحالة الصادقة:** اقرأ `docs/01-implementation-plan.md` — فيه ما اكتمل وما لم يكتمل (أبرزها: لا تعرّف كلام/OCR، لم يُشغَّل التطبيق على جهاز، iOS غير مبنيّ، Docker غير مُجرَّب).
