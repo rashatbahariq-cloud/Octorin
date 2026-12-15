@@ -13,6 +13,24 @@ export async function accountId(c: PoolClient, keyOrId: string): Promise<string>
   return r.rows[0].id;
 }
 
+/**
+ * Create a system account on first use (accounts introduced after a tenant was provisioned). Idempotent; the chart is the tenant's own.
+ * Returns the system key so it can be used directly in journal lines.
+ */
+export async function ensureAccount(c: PoolClient, key: string, code: string, nameAr: string, type: 'asset' | 'liability' | 'equity' | 'revenue' | 'expense'): Promise<string> {
+  const ex = await c.query('SELECT 1 FROM accounts WHERE system_key = $1', [key]);
+  if (ex.rowCount) return key;
+  const byCode = await c.query('SELECT id, system_key FROM accounts WHERE code = $1', [code]);
+  if (byCode.rowCount) {
+    if (byCode.rows[0].system_key) throw conflict('account_code_taken', `رمز الحساب ${code} مستخدم لحساب نظام آخر`);
+    await c.query('UPDATE accounts SET system_key = $2 WHERE id = $1', [byCode.rows[0].id, key]);
+    return key;
+  }
+  const parent = (await c.query('SELECT id FROM accounts WHERE code = $1', [type === 'asset' ? '1000' : type === 'liability' ? '2000' : type === 'equity' ? '3000' : type === 'revenue' ? '4000' : '6000'])).rows[0];
+  await c.query(`INSERT INTO accounts (code, name_ar, type, parent_id, is_postable, system_key) VALUES ($1,$2,$3,$4,true,$5)`, [code, nameAr, type, parent?.id ?? null, key]);
+  return key;
+}
+
 export function inventoryAccountKey(kind: string): string {
   switch (kind) {
     case 'finished_product': return 'inventory_fg';

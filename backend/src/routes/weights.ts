@@ -117,10 +117,17 @@ export function weightRoutes(app: FastifyInstance) {
     const tare = w.first_kind === 'gross' ? D(second.approved_value_kg) : D(first.approved_value_kg);
     if (gross.lte(tare)) throw unprocessable('gross_not_greater_than_tare', 'الوزن القائم يجب أن يكون أكبر من وزن الفارغ — أعد الوزن', { gross: gross.toString(), tare: tare.toString() });
     const net = gross.minus(tare);
-    await ctx.c.query(`UPDATE weights SET status='approved', gross_kg=$2, tare_kg=$3, net_kg=$4, approved_by=$5, approved_at=now() WHERE id=$1`, [id, db(gross), db(tare), db(net), ctx.userId]);
+    // optional quality deduction (moisture / impurities): reduces the PAYABLE weight, never the measured net
+    const q = z.object({ deductionPct: z.union([z.string(), z.number()]).transform((v) => D(v)).optional(), deductionReason: z.string().min(3).max(200).optional() }).parse(req.body ?? {});
+    const pct = q.deductionPct ?? D(0);
+    if (pct.lt(0) || pct.gte(100)) throw unprocessable('invalid_deduction', 'نسبة الخصم يجب أن تكون بين 0 و 100');
+    if (pct.gt(0) && !q.deductionReason) throw unprocessable('reason_required', 'خصم الجودة يتطلب ذكر السبب (رطوبة / شوائب ...)');
+    const payable = net.times(D(100).minus(pct)).div(100).toDecimalPlaces(4);
+    await ctx.c.query(`UPDATE weights SET status='approved', gross_kg=$2, tare_kg=$3, net_kg=$4, approved_by=$5, approved_at=now(), deduction_pct=$6, deduction_reason=$7, payable_kg=$8 WHERE id=$1`,
+      [id, db(gross), db(tare), db(net), ctx.userId, pct.toString(), pct.gt(0) ? q.deductionReason! : null, db(payable)]);
     // a re-weigh supersedes its original (original stays on record as voided)
     if (w.reweigh_of_id) await ctx.c.query(`UPDATE weights SET status='voided', voided_by=$2, voided_at=now(), void_reason=$3 WHERE id=$1 AND status IN ('approved') AND linked_doc_id IS NULL`, [w.reweigh_of_id, ctx.userId, `أُعيد الوزن: ${w.number}`]);
-    await ctx.audit('weight.approve', 'weight', id, null, { gross: gross.toString(), tare: tare.toString(), net: net.toString() });
+    await ctx.audit('weight.approve', 'weight', id, null, { gross: gross.toString(), tare: tare.toString(), net: net.toString(), deductionPct: pct.toString(), payable: payable.toString() });
     return (await ctx.c.query('SELECT * FROM weights WHERE id=$1', [id])).rows[0];
   });
 

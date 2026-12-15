@@ -3,7 +3,7 @@ import type { Ctx } from '../core/http.js';
 import { D, db, roundTo, resolveRate, tenantMoney, minorUnit } from './money.js';
 import { postEntry, reverseEntry } from './accounting.js';
 import { assertCashbox } from './scope.js';
-import { conflict, notFound, unprocessable } from '../errors.js';
+import { conflict, forbidden, notFound, unprocessable } from '../errors.js';
 
 export type DocType = 'sales_invoice' | 'purchase';
 
@@ -23,7 +23,8 @@ export async function assertCashSufficient(c: PoolClient, cashboxId: string, bas
 export async function docPaid(c: PoolClient, docType: DocType, docId: string) {
   const r = await c.query(
     `SELECT COALESCE(sum(a.amount),0) s FROM payment_allocations a JOIN payments p ON p.id = a.payment_id WHERE a.doc_type=$1 AND a.doc_id=$2 AND p.status='posted'`, [docType, docId]);
-  return D(r.rows[0].s);
+  const adv = await c.query(`SELECT COALESCE(sum(amount),0) s FROM advance_applications WHERE doc_type=$1 AND doc_id=$2`, [docType, docId]);
+  return D(r.rows[0].s).plus(D(adv.rows[0].s));
 }
 
 export interface PaymentArgs {
@@ -126,3 +127,9 @@ export async function voidPayment(ctx: Ctx, id: string, reason: string) {
   return (await c.query('SELECT * FROM payments WHERE id=$1', [id])).rows[0];
 }
 void minorUnit;
+
+/** Spending authority: every cash outflow counts against the user's personal limit, whichever screen it comes from. */
+export async function assertSpendLimit(c: PoolClient, userId: string, baseAmount: ReturnType<typeof D>) {
+  const lim = (await c.query('SELECT expense_limit FROM users WHERE id=$1', [userId])).rows[0]?.expense_limit;
+  if (lim == null || baseAmount.gt(lim)) throw forbidden('spend_limit_exceeded', 'المبلغ يتجاوز سقف الصرف المسموح لك');
+}

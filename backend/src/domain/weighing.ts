@@ -16,7 +16,7 @@ export async function getLinkableWeight(c: PoolClient, weightId: string, op: 'pu
   const rs = (await c.query('SELECT stage, image_document_id FROM weight_readings WHERE weight_id=$1', [weightId])).rows;
   const grossStage = w.first_kind === 'gross' ? 'first' : 'second';
   const img = rs.find((r) => r.stage === grossStage) ?? rs[0];
-  return { id: w.id, netKg: D(w.net_kg), imageDocumentId: img.image_document_id, number: w.number };
+  return { id: w.id, netKg: D(w.payable_kg ?? w.net_kg), imageDocumentId: img.image_document_id, number: w.number };
 }
 
 /** kg per one unit of the item's unit (ton = 1000). Non-mass items cannot be priced by weight. */
