@@ -3,7 +3,7 @@ import '../core/api_client.dart';
 import 'common.dart';
 
 /// Review-before-save voice/text entry. Parsing happens on the server (deterministic rules, no AI arithmetic); nothing is booked until
-/// the user approves. Speech-to-text on the device is NOT wired in this build: the transcript is typed or pasted.
+/// the user approves. Speech-to-text runs on the device (OS recogniser, Iraqi Arabic when available); the recognised text is shown for correction before parsing.
 class VoicePage extends StatefulWidget {
   const VoicePage({super.key});
   @override
@@ -15,7 +15,39 @@ class _VoicePageState extends State<VoicePage> {
   Map<String, dynamic>? _draft;
   final _ov = <String, String>{};
   String? _msg;
-  bool _busy = false, _error = false;
+  bool _busy = false, _error = false, _listening = false, _spoken = false;
+
+  Future<void> _toggleMic() async {
+    final sp = Scope.of(context).services?.speech;
+    if (sp == null) return setState(() => _msg = 'التعرف على الكلام غير متاح على هذا الجهاز');
+    if (_listening) {
+      await sp.stop();
+      return setState(() => _listening = false);
+    }
+    final ok = await sp.initialize(onError: (e) {
+      if (mounted) {
+        setState(() {
+          _listening = false;
+          _msg = 'خطأ في التعرف على الكلام: $e';
+          _error = true;
+        });
+      }
+    });
+    if (!ok) return setState(() => (_msg = 'تعذر تشغيل التعرف على الكلام — تحقق من إذن الميكروفون ومن وجود خدمة التعرف على الكلام في الجهاز', _error = true));
+    setState(() {
+      _listening = true;
+      _msg = null;
+      _draft = null;
+    });
+    await sp.start(onResult: (t, fin) {
+      if (!mounted) return;
+      setState(() {
+        _text.text = t;
+        _spoken = true;
+        if (fin) _listening = false;
+      });
+    });
+  }
 
   Future<void> _run(Future<void> Function() f) async {
     setState(() {
@@ -44,13 +76,13 @@ class _VoicePageState extends State<VoicePage> {
     return Scaffold(
       appBar: AppBar(title: const Text('إدخال صوتي/نصي')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('اكتب أو الصق ما قيل، مثال: «صرفنا اليوم خمسة وسبعين ألف دينار وقود للمولدة». لا يُحفظ شيء قبل اعتمادك.'),
-        TextField(controller: _text, maxLines: 3, decoration: const InputDecoration(labelText: 'النص')),
+        const Text('اضغط الميكروفون وتحدّث، أو اكتب/الصق ما قيل، مثال: «صرفنا اليوم خمسة وسبعين ألف دينار وقود للمولدة». لا يُحفظ شيء قبل اعتمادك.'),
+        TextField(controller: _text, maxLines: 3, onChanged: (_) => setState(() => _spoken = false), decoration: InputDecoration(labelText: 'النص (راجعه وصحّحه قبل التحليل)', suffixIcon: IconButton(tooltip: _listening ? 'إيقاف' : 'تحدّث', icon: Icon(_listening ? Icons.stop_circle : Icons.mic, color: _listening ? Colors.red : null), onPressed: _toggleMic))),
         const SizedBox(height: 8),
         FilledButton(
           onPressed: _busy || _text.text.trim().length < 3 ? null : () => _run(() async {
                 _ov.clear();
-                _draft = await app.api.post('/v1/voice/parse', {'transcript': _text.text.trim(), 'sttEngine': 'typed'});
+                _draft = await app.api.post('/v1/voice/parse', {'transcript': _text.text.trim(), 'sttEngine': _spoken ? 'device-speech' : 'typed'});
                 _error = false;
               }),
           child: const Text('تحليل'),

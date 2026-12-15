@@ -60,7 +60,20 @@ class SalePage extends StatefulWidget {
 class _SalePageState extends State<SalePage> with SaveToQueue {
   final _form = GlobalKey<FormState>();
   final _qty = TextEditingController(), _price = TextEditingController(), _paid = TextEditingController(text: '0');
-  String? _cust, _wh, _item, _box;
+  String? _cust, _wh, _item, _box, _weight;
+  List<Map<String, dynamic>> _weights = [];
+  @override
+  void initState() {
+    super.initState();
+    // approved, unlinked sale weight tickets (needs the network; a sale can always be saved without one)
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final ws = await Scope.of(context).api.getList('/v1/weights?status=approved');
+        if (mounted) setState(() => _weights = [for (final w in ws) Map<String, dynamic>.from(w as Map)].where((w) => w['operation_type'] == 'sale' && w['linked_doc_id'] == null).toList());
+      } catch (_) {}
+    });
+  }
+
   double get _total => (double.tryParse(parseAmount(_qty.text) ?? '') ?? 0) * (double.tryParse(parseAmount(_price.text) ?? '') ?? 0);
   double get _paidV => double.tryParse(parseAmount(_paid.text) ?? '') ?? 0;
   @override
@@ -75,6 +88,13 @@ class _SalePageState extends State<SalePage> with SaveToQueue {
           MasterDropdown(label: 'الزبون (اختياري للبيع النقدي)', rows: db.list('customers'), value: _cust, optional: true, onChanged: (v) => setState(() => _cust = v)),
           MasterDropdown(label: 'المخزن', rows: db.list('warehouses'), value: _wh, onChanged: (v) => _wh = v),
           MasterDropdown(label: 'الصنف', rows: db.list('items'), value: _item, onChanged: (v) => _item = v),
+          if (_weights.isNotEmpty)
+            DropdownButtonFormField<String>(
+              initialValue: _weight,
+              decoration: const InputDecoration(labelText: 'ربط تذكرة وزن (الكمية من الصافي على الخادم)'),
+              items: [const DropdownMenuItem(value: null, child: Text('بدون')), for (final w in _weights) DropdownMenuItem(value: w['id'] as String, child: Text('${w['number']} — ${w['vehicle_plate']} — ${fmt(double.parse('${w['net_kg']}'))} كغم'))],
+              onChanged: (v) => setState(() => _weight = v),
+            ),
           TextFormField(controller: _qty, decoration: const InputDecoration(labelText: 'الكمية'), keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), validator: (v) => parseAmount(v ?? '') == null ? 'أدخل كمية صحيحة' : null),
           TextFormField(controller: _price, decoration: const InputDecoration(labelText: 'سعر الوحدة'), keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), validator: (v) => parseAmount(v ?? '') == null ? 'أدخل سعراً صحيحاً' : null),
           TextFormField(controller: _paid, decoration: const InputDecoration(labelText: 'المدفوع الآن'), keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), validator: (v) => (v ?? '0').trim() == '0' || parseAmount(v ?? '') != null ? null : 'مبلغ غير صحيح'),
@@ -91,6 +111,7 @@ class _SalePageState extends State<SalePage> with SaveToQueue {
               saveOp('sale.create', {
                 if (_cust != null) 'customerId': _cust,
                 'warehouseId': _wh,
+                if (_weight != null) 'weightId': _weight,
                 'items': [{'itemId': _item, 'qty': parseAmount(_qty.text), 'unitPrice': parseAmount(_price.text)}],
                 if (_paidV > 0) 'payment': {'cashboxId': _box, 'amount': parseAmount(_paid.text)},
               });

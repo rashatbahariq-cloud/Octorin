@@ -44,6 +44,12 @@ class FakeServer implements ApiClient {
   }
 
   @override
+  Future<List<int>> getBytes(String path) async => throw StateError('unexpected getBytes $path');
+
+  @override
+  Future<List<dynamic>> getList(String path) async => throw StateError('unexpected getList $path');
+
+  @override
   Future<Map<String, dynamic>> get(String path) async {
     if (offline) throw NetworkException('offline');
     final q = Uri.parse(path).queryParameters['since'];

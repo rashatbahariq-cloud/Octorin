@@ -42,6 +42,12 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.2
+  image_picker: ^1.2.2
+  google_mlkit_text_recognition: ^0.16.0
+  speech_to_text: ^7.4.0
+  connectivity_plus: ^7.3.2
+  qr_flutter: ^4.1.0
+  printing: ^5.14.3
 
 dev_dependencies:
   flutter_test:
@@ -95,3 +101,7 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+dependency_overrides:
+  # image 4.11 needs a newer archive than this SDK resolves; 4.5.4 compiles against archive 4.0.x (needed by the PDF share package)
+  image: 4.5.4

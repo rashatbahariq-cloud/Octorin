@@ -1,13 +1,20 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'api_client.dart';
+import '../platform/services.dart';
 import '../sync/local_db.dart';
 import '../sync/sync_engine.dart';
 
 /// Session + sync status for the UI. The app works from the local database; the network is only used to sync.
 class AppState extends ChangeNotifier {
-  AppState({required this.db, required this.api, required this.engine, required this.tokens, this.loginFn, this.tenantName, this.userName}) {
+  AppState({required this.db, required this.api, required this.engine, required this.tokens, this.loginFn, this.tenantName, this.userName, this.services}) {
     _sub = db.changes.listen((_) => notifyListeners());
+    // when the network comes back, push what was written offline without waiting for the 45s timer
+    _net = services?.connectivity.online.listen((on) {
+      networkUp = on;
+      if (on) unawaited(sync());
+      notifyListeners();
+    });
   }
   final LocalDb db;
   final ApiClient api;
@@ -20,6 +27,9 @@ class AppState extends ChangeNotifier {
   bool syncing = false;
   Timer? _timer;
   StreamSubscription<void>? _sub;
+  StreamSubscription<bool>? _net;
+  final Services? services;
+  bool networkUp = true;
 
   Future<void> init() async {
     loggedIn = (await tokens.load()) != null;
@@ -31,8 +41,8 @@ class AppState extends ChangeNotifier {
     try {
       final j = await loginFn!(tenant, user, pass, totp);
       if (j['mfaSetupRequired'] == true) {
-        await tokens.save(null);
-        return 'هذا الحساب يتطلب مصادقة ثنائية. فعّلها أولاً من لوحة الويب ثم سجّل الدخول هنا.';
+        // the LIMITED token stays: it can only be used to enrol the second factor (MfaSetupPage), nothing else
+        return 'MFA_SETUP';
       }
       tenantName = (j['tenant'] as Map?)?['nameAr'] as String?;
       userName = (j['user'] as Map?)?['fullName'] as String?;
@@ -80,6 +90,7 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _timer?.cancel();
     _sub?.cancel();
+    _net?.cancel();
     super.dispose();
   }
 }

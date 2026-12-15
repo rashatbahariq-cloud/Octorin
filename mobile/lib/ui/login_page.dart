@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'common.dart';
+import 'mfa_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -21,7 +22,10 @@ class _LoginPageState extends State<LoginPage> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      if (err == 'MFA') {
+      if (err == 'MFA_SETUP') {
+        _error = null;
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MfaSetupPage()));
+      } else if (err == 'MFA') {
         _needTotp = true;
         _error = 'أدخل رمز المصادقة الثنائية';
       } else {

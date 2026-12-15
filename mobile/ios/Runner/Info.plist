@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>لتصوير شاشة الميزان وإرفاق الصورة بتذكرة الوزن</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>للإدخال الصوتي</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>لتحويل كلامك إلى نص قبل المراجعة والاعتماد</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>لاختيار صورة الميزان</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

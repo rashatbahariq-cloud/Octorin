@@ -46,6 +46,10 @@ class MemoryTokenStore implements TokenStore {
 abstract class ApiClient {
   Future<Map<String, dynamic>> get(String path);
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body);
+  /// GET endpoints that answer with a JSON array.
+  Future<List<dynamic>> getList(String path);
+  /// Binary download (invoice PDF, scale photo).
+  Future<List<int>> getBytes(String path);
 }
 
 class HttpApiClient implements ApiClient {
@@ -59,6 +63,24 @@ class HttpApiClient implements ApiClient {
   Future<Map<String, dynamic>> get(String path) => _call('GET', path, null);
   @override
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) => _call('POST', path, body);
+  @override
+  Future<List<int>> getBytes(String path) async {
+    var t = await tokens.load();
+    var r = await _send('GET', path, null, t?.access);
+    if (r.statusCode == 401 && t != null && await _refresh(t)) {
+      t = await tokens.load();
+      r = await _send('GET', path, null, t?.access);
+    }
+    if (r.statusCode >= 200 && r.statusCode < 300) return r.bodyBytes;
+    _decode(r); // throws the typed error
+    throw NetworkException('unexpected');
+  }
+
+  @override
+  Future<List<dynamic>> getList(String path) async {
+    final j = await _call('GET', path, null);
+    return (j['_list'] as List?) ?? const [];
+  }
 
   Future<Map<String, dynamic>> login(String tenant, String username, String password, {String? totp}) async {
     final r = await _send('POST', '/v1/auth/login', {'tenant': tenant, 'username': username, 'password': password, if (totp != null && totp.isNotEmpty) 'totp': totp}, null);
@@ -110,6 +132,7 @@ class HttpApiClient implements ApiClient {
     try {
       final d = jsonDecode(utf8.decode(r.bodyBytes));
       if (d is Map<String, dynamic>) j = d;
+      if (d is List) j = {'_list': d};
     } catch (_) {/* non-JSON body */}
     if (r.statusCode >= 200 && r.statusCode < 300) return j;
     final e = (j['error'] as Map<String, dynamic>?) ?? {};

@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import 'app.dart';
 import 'core/api_client.dart';
 import 'core/app_state.dart';
+import 'platform/real_services.dart';
 import 'storage/encrypted_store.dart';
 import 'sync/local_db.dart';
 import 'sync/sync_engine.dart';
@@ -51,7 +52,7 @@ Future<void> main() async {
     await kv.write('octorin.device', deviceId);
   }
   final api = HttpApiClient(apiBaseUrl, kv);
-  final state = AppState(db: db, api: api, engine: SyncEngine(db, api, deviceId: deviceId), tokens: kv, loginFn: (t, u, p, totp) => api.login(t, u, p, totp: totp));
+  final state = AppState(db: db, api: api, engine: SyncEngine(db, api, deviceId: deviceId), tokens: kv, loginFn: (t, u, p, totp) => api.login(t, u, p, totp: totp), services: realServices());
   await state.init();
   runApp(FactoryApp(state: state));
 }
