@@ -7,6 +7,7 @@ import { moveStock } from '../domain/inventory.js';
 import { assertWarehouse } from '../domain/scope.js';
 import { createPayment, docPaid } from '../domain/payments.js';
 import { uuid, dec, isoDate, resolveTax, lineAmounts, settings } from '../domain/docs.js';
+import { getLinkableWeight, applyWeightToLines, linkWeight } from '../domain/weighing.js';
 import { conflict, forbidden, notFound, unprocessable } from '../errors.js';
 
 const line = z.object({ itemId: uuid, qty: dec, unitPrice: dec, discountAmount: dec.optional(), taxCode: z.string().optional(), taxRatePercent: dec.optional() });
@@ -86,7 +87,7 @@ export function salesRoutes(app: FastifyInstance) {
       customerId: uuid.optional(), warehouseId: uuid, docDate: isoDate.optional(), currency: z.string().length(3).optional(), exchangeRate: dec.optional(),
       items: z.array(line).min(1).max(200), post: z.boolean().default(true),
       payment: z.object({ cashboxId: uuid, amount: dec, method: z.enum(['cash', 'bank', 'cheque', 'transfer']).optional(), reference: z.string().max(100).optional() }).optional(),
-      weightId: uuid.optional(), scaleImageDocumentId: uuid.optional(), notes: z.string().max(500).optional(), clientUuid: uuid.optional(),
+      weightId: uuid.optional(), notes: z.string().max(500).optional(), clientUuid: uuid.optional(),
       inputSource: z.enum(['manual', 'voice', 'sync', 'weight']).default('manual'),
     }).parse(req.body);
     await assertWarehouse(ctx, b.warehouseId);
@@ -101,9 +102,15 @@ export function salesRoutes(app: FastifyInstance) {
     const customer = (await ctx.c.query('SELECT * FROM customers WHERE id=$1 AND is_active', [customerId])).rows[0];
     if (!customer) throw notFound('العميل');
 
+    let wt: Awaited<ReturnType<typeof getLinkableWeight>> | null = null;
+    let reqItems = b.items;
+    if (b.weightId) {
+      wt = await getLinkableWeight(ctx.c, b.weightId, 'sale', customerId);
+      reqItems = await applyWeightToLines(ctx.c, b.items, wt);
+    }
     let gross = D(0), disc = D(0), tax = D(0);
     const calc = [];
-    for (const l of b.items) {
+    for (const l of reqItems) {
       const r = await resolveTax(ctx.c, l, 'sales');
       const a = lineAmounts(l.qty, l.unitPrice, l.discountAmount, r, minor);
       gross = gross.plus(a.gross); disc = disc.plus(a.disc); tax = tax.plus(a.tax); calc.push({ l, r, a });
@@ -135,7 +142,8 @@ export function salesRoutes(app: FastifyInstance) {
     const inv = (await ctx.c.query(
       `INSERT INTO sales_invoices (number, customer_id, warehouse_id, doc_date, currency, exchange_rate, subtotal, discount_total, tax_total, total, weight_id, scale_image_document_id, notes, created_by, input_source, client_uuid)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
-      [number, customerId, b.warehouseId, docDate, currency, rate.toFixed(8), db(gross), db(disc), db(tax), db(total), b.weightId ?? null, b.scaleImageDocumentId ?? null, b.notes ?? null, ctx.userId, b.inputSource, b.clientUuid ?? null])).rows[0];
+      [number, customerId, b.warehouseId, docDate, currency, rate.toFixed(8), db(gross), db(disc), db(tax), db(total), b.weightId ?? null, wt?.imageDocumentId ?? null, b.notes ?? null, ctx.userId, b.inputSource, b.clientUuid ?? null])).rows[0];
+    if (wt) await linkWeight(ctx.c, wt.id, 'sales_invoice', inv.id);
     let n = 0;
     for (const { l, r, a } of calc) {
       n++;
@@ -252,6 +260,7 @@ export function salesRoutes(app: FastifyInstance) {
     const inv = (await ctx.c.query('SELECT status FROM sales_invoices WHERE id=$1 FOR UPDATE', [id])).rows[0];
     if (!inv) throw notFound('الفاتورة');
     if (inv.status !== 'draft') throw conflict('not_draft', 'لا يمكن حذف فاتورة مُرحَّلة؛ استخدم الإلغاء أو المرتجع');
+    await ctx.c.query(`UPDATE weights SET linked_doc_type=NULL, linked_doc_id=NULL WHERE linked_doc_id=$1`, [id]);   // a discarded draft frees its weight ticket
     await ctx.c.query('DELETE FROM sales_invoice_items WHERE invoice_id=$1', [id]);
     await ctx.c.query('DELETE FROM sales_invoices WHERE id=$1', [id]);
     await ctx.audit('sales.discard', 'sales_invoice', id);

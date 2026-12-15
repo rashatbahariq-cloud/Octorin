@@ -30,6 +30,8 @@ export interface RouteOpts {
   allowLimited?: boolean;
   /** Mutating routes are forbidden to support-mode (read-only) tokens automatically. */
   statusCode?: number;
+  /** Per-route request body cap in bytes (image uploads). Defaults to the app-wide limit. */
+  bodyLimit?: number;
 }
 
 const bearer = (req: FastifyRequest) => {
@@ -58,7 +60,7 @@ export function tenantRoute<T>(
 ) {
   const mutating = method !== 'GET';
   app.route({
-    method, url,
+    method, url, ...(opts.bodyLimit ? { bodyLimit: opts.bodyLimit } : {}),
     handler: async (req, reply) => {
       const claims: AccessClaims = await verifyAccess(bearer(req), 'tenant');
       if (!claims.tid) throw unauthorized();
@@ -131,6 +133,7 @@ export function tenantRoute<T>(
         }
 
         const result = await handler(ctx, req, reply);
+        if (reply.sent) { await c.query('COMMIT'); done = true; return reply; }
         const status = reply.statusCode !== 200 ? reply.statusCode : (opts.statusCode ?? 200);
         if (idemKey) {
           await c.query('UPDATE idempotency_keys SET response_status=$2, response_body=$3 WHERE key=$1', [idemKey, status, JSON.stringify(result ?? null)]);

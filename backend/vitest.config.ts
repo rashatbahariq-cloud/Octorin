@@ -4,6 +4,7 @@ export default defineConfig({
     env: {
       NODE_ENV: 'test',
       LOGIN_RATE_LIMIT_MAX: '100000',
+      CHROMIUM_PATH: '/opt/pw-browsers/chromium',
       DB_NAME: 'octorin_test',
       OWNER_DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:5432/octorin_test',
     },

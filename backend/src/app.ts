@@ -11,6 +11,8 @@ import { purchaseRoutes } from './routes/purchases.js';
 import { salesRoutes } from './routes/sales.js';
 import { financeRoutes } from './routes/finance.js';
 import { accountingRoutes } from './routes/accounting.js';
+import { weightRoutes } from './routes/weights.js';
+import { documentRoutes } from './routes/documents.js';
 
 export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number } = {}) {
   const app = Fastify({ logger: opts.logger ?? config.env !== 'test', trustProxy: true, bodyLimit: 2 * 1024 * 1024 });
@@ -36,5 +38,7 @@ export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number }
   salesRoutes(app);
   financeRoutes(app);
   accountingRoutes(app);
+  weightRoutes(app);
+  documentRoutes(app);
   return app;
 }

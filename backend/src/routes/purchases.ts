@@ -7,6 +7,7 @@ import { moveStock } from '../domain/inventory.js';
 import { assertWarehouse } from '../domain/scope.js';
 import { createPayment, docPaid } from '../domain/payments.js';
 import { uuid, dec, isoDate, resolveTax, lineAmounts, settings } from '../domain/docs.js';
+import { getLinkableWeight, applyWeightToLines, linkWeight } from '../domain/weighing.js';
 import { conflict, forbidden, notFound, unprocessable } from '../errors.js';
 
 const line = z.object({ itemId: uuid, qty: dec, unitPrice: dec, taxCode: z.string().optional(), taxRatePercent: dec.optional() });
@@ -108,7 +109,14 @@ export function purchaseRoutes(app: FastifyInstance) {
     const m = await tenantMoney(ctx.c);
     const minor = await minorUnit(ctx.c, p.currency);
     const items = (await ctx.c.query(`SELECT pi.*, i.kind, i.name_ar FROM purchase_items pi JOIN items i ON i.id=pi.item_id WHERE purchase_id=$1 ORDER BY line_no`, [id])).rows;
-    const recv = new Map(b.lines.map((l) => [l.lineNo, D(l.qtyReceived)]));
+    // a weight ticket is authoritative for received quantity (server-side net weight)
+    let recvLines = b.lines;
+    if (b.weightId) {
+      const wt = await getLinkableWeight(ctx.c, b.weightId, 'purchase', p.supplier_id);
+      const mapped = await applyWeightToLines(ctx.c, recvLines.map((l) => ({ itemId: items.find((i) => i.line_no === l.lineNo)?.item_id ?? '', qty: l.qtyReceived, lineNo: l.lineNo })), wt);
+      recvLines = mapped.map((m) => ({ lineNo: m.lineNo, qtyReceived: m.qty }));
+    }
+    const recv = new Map(recvLines.map((l) => [l.lineNo, D(l.qtyReceived)]));
     for (const k of recv.keys()) if (!items.find((i) => i.line_no === k)) throw unprocessable('unknown_line', `السطر ${k} غير موجود`);
 
     let sub = D(0), tax = D(0), subBase = D(0), taxBase = D(0);
@@ -148,6 +156,7 @@ export function purchaseRoutes(app: FastifyInstance) {
     const total = sub.plus(tax);
     await ctx.c.query(`UPDATE purchases SET status='received', received_by=$2, received_at=now(), journal_entry_id=$3, subtotal=$4, tax_total=$5, total=$6, supplier_invoice_no=COALESCE($7,supplier_invoice_no), weight_id=COALESCE($8,weight_id) WHERE id=$1`,
       [id, ctx.userId, je, db(sub), db(tax), db(total), b.supplierInvoiceNo ?? null, b.weightId ?? null]);
+    if (b.weightId) await linkWeight(ctx.c, b.weightId, 'purchase', id);
     let payment = null;
     if (b.payment && D(b.payment.amount).gt(0)) {
       payment = await createPayment(ctx, { direction: 'out', partyId: p.supplier_id, cashboxId: b.payment.cashboxId, amount: b.payment.amount, method: b.payment.method, reference: b.payment.reference,
