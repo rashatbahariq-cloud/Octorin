@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAAS BY OCTORIN — نسخة تجريبية لتطبيق المعمل</title>
+<meta name="claude:search" content="Interactive Arabic right-to-left demo of an industrial plant app for a recycling factory: sales, purchases, weighing tickets, production, expenses, cash, a mini ledger, offline queue and sync. Runs entirely in the browser with sample data and no server. Looks like a phone app in a centered frame.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;600;700&display=swap">
+<style>
+:root{--p:#0b5d7a;--p2:#0e7c9f;--bg:#eef3f6;--ok:#16794a;--bad:#b3261e;--warn:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:#dfe7ec;font-family:'Noto Naskh Arabic',system-ui,sans-serif;color:#17252d;font-size:16px}
+.demo-banner{background:#fff3cd;color:#664d03;padding:8px 12px;text-align:center;font-size:13px;line-height:1.6}
+.phone{max-width:430px;margin:12px auto;background:var(--bg);min-height:760px;border-radius:18px;box-shadow:0 8px 30px #0003;overflow:hidden;display:flex;flex-direction:column}
+.bar{background:var(--p);color:#fff;padding:12px 14px;display:flex;align-items:center;gap:10px}
+.bar h1{font-size:18px;margin:0;flex:1}
+.bar button{background:transparent;border:0;color:#fff;font-size:20px;cursor:pointer;font-family:inherit}
+.net{padding:8px 14px;font-size:14px;display:flex;align-items:center;gap:8px;justify-content:space-between}
+.net.on{background:#e3f4ea}.net.off{background:#fff0c2}
+.body{padding:12px 14px 24px;flex:1}
+.card{background:#fff;border-radius:12px;padding:12px;margin:8px 0;box-shadow:0 1px 3px #0001}
+.tile{display:flex;align-items:center;gap:10px;background:#fff;border:0;border-radius:12px;padding:13px;margin:6px 0;width:100%;font:inherit;text-align:right;cursor:pointer;box-shadow:0 1px 3px #0001}
+.tile:hover{background:#f4fafc}.tile .i{font-size:22px}.tile small{color:#5b6b73;display:block}
+h3{margin:14px 0 4px;font-size:14px;color:#41525b}
+label{display:block;font-size:14px;margin:10px 0 3px;color:#41525b}
+input,select,textarea{width:100%;padding:10px;border:1px solid #b9c7ce;border-radius:8px;font:inherit;background:#fff}
+button.go{width:100%;background:var(--p);color:#fff;border:0;border-radius:10px;padding:12px;font:inherit;font-size:16px;margin-top:14px;cursor:pointer}
+button.go.sec{background:#fff;color:var(--p);border:1px solid var(--p)}
+button.go:disabled{opacity:.5}
+.row{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #eef1f3;font-size:14px}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;background:#e6edf1}
+.tag.ok{background:#dcf1e5;color:var(--ok)}.tag.bad{background:#fbe3e1;color:var(--bad)}.tag.warn{background:#fff0c2;color:var(--warn)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;max-width:90%;z-index:9;font-size:14px}
+.toast.err{background:var(--bad)}
+.hint{font-size:12.5px;color:#5b6b73;margin-top:4px;line-height:1.6}
+.ltr{direction:ltr;text-align:left}
+img.pv{max-width:100%;max-height:150px;border-radius:8px;margin-top:6px}
+.big{font-size:22px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="demo-banner"><b>نسخة تجريبية.</b> تعمل بالكامل داخل هذه الصفحة بلا خادم وببيانات تجريبية تُمحى عند إعادة التحميل. هي معاينة لسلوك التطبيق الحقيقي (Flutter) وقواعده، وليست التطبيق نفسه ولا قاعدة بيانات حقيقية. الكاميرا والميكروفون غير متاحين هنا فيُستبدلان برفع صورة وكتابة النص.</div>
+<div class="phone" id="app"></div>
+<script>
+'use strict';
+// ---------------------------------------------------------------- helpers
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const AR = '٠١٢٣٤٥٦٧٨٩';
+const toLatin = (s) => String(s).replace(/[٠-٩]/g, (d) => AR.indexOf(d)).replace(/٫/g, '.').replace(/[٬،,]/g, '');
+const num = (s) => { const t = toLatin(s).trim(); return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
+const uid = () => Math.random().toString(36).slice(2, 10);
+let toastT;
+function toast(m, err) { document.querySelectorAll('.toast').forEach((e) => e.remove()); const d = document.createElement('div'); d.className = 'toast' + (err ? ' err' : ''); d.textContent = m; document.body.appendChild(d); clearTimeout(toastT); toastT = setTimeout(() => d.remove(), 3800); }
+class Biz extends Error {}
+const fail = (m) => { throw new Biz(m); };
+
+// ---------------------------------------------------------------- state: a tiny double-entry ledger + weighted-average stock
+const ACC = { cash: 'الصندوق', ar: 'الذمم المدينة (زبائن)', ap: 'الذمم الدائنة (موردون)', inv: 'المخزون', rev: 'إيراد المبيعات', cogs: 'كلفة المبيعات', exp: 'المصروفات', eq: 'رأس المال' };
+function fresh() {
+  const s = { online: true, screen: 'home', arg: null, seq: { PO: 0, WT: 0, INV: 0, PRD: 0, EXP: 0 },
+    customers: [{ id: 'C1', name: 'شركة الفرات', limit: 5000000 }], suppliers: [{ id: 'S1', name: 'مورد الخردة' }],
+    items: { RUB: { name: 'مطاط خام' }, PWD: { name: 'مسحوق مطاط' } }, stock: { RUB: { q: 0, v: 0 }, PWD: { q: 0, v: 0 } },
+    je: [], purchases: [], weights: [], sales: [], expenses: [], productions: [], queue: [], rejected: [], seen: {}, last: null, expenseLimit: 100000 };
+  post(s, 'رصيد افتتاحي', [{ a: 'cash', d: 50000000 }, { a: 'eq', c: 50000000 }]);
+  return s;
+}
+function post(s, memo, lines) {
+  const d = lines.reduce((x, l) => x + (l.d || 0), 0), c = lines.reduce((x, l) => x + (l.c || 0), 0);
+  if (Math.abs(d - c) > 0.001) throw new Error('قيد غير متوازن'); // never reached by the app's own flows
+  s.je.push({ n: s.je.length + 1, memo, lines }); }
+const bal = (s, acc, party) => s.je.flatMap((j) => j.lines).filter((l) => l.a === acc && (party === undefined || l.p === party)).reduce((x, l) => x + (l.d || 0) - (l.c || 0), 0);
+let S = fresh();
+const next = (k) => `${k}-${String(++S.seq[k]).padStart(4, '0')}`;
+
+// ---------------------------------------------------------------- business rules (what the server enforces in the real product)
+function parseScale(raw) {
+  let t = toLatin(raw).replace(/(?<=\d) (?=\d)/g, '');
+  const ton = /\b(t|ton)\b|طن/i.test(t); const m = t.match(/\d+(\.\d+)?/g) || [];
+  const v = m.map(Number); if (!v.length) return null; return Math.max(...v) * (ton ? 1000 : 1);
+}
+function wac(s, item) { const k = s.stock[item]; return k.q > 0 ? k.v / k.q : 0; }
+function moveIn(s, item, q, v) { s.stock[item].q += q; s.stock[item].v += v; }
+function moveOut(s, item, q) { const k = s.stock[item]; if (q > k.q + 1e-9) fail(`الكمية غير كافية في المخزن (المتوفر ${fmt(k.q)} كغم)`); const cost = q * wac(s, item); k.q -= q; k.v -= cost; return cost; }
+function cashSufficient(s, amt) { if (amt > bal(s, 'cash') + 1e-9) fail('رصيد الصندوق لا يكفي'); }
+
+const OPS = {
+  'sale.create'(p) {
+    const q = p.qty, price = p.price, total = q * price, paid = p.paid || 0;
+    if (paid > total) fail('المدفوع أكبر من إجمالي الفاتورة');
+    const rest = total - paid;
+    if (rest > 0 && !p.customer) fail('البيع الآجل يتطلب تحديد زبون');
+    if (p.customer) { const c = S.customers.find((x) => x.id === p.customer); const cur = bal(S, 'ar', c.id); if (cur + rest > c.limit) fail(`تجاوز سقف الائتمان للزبون (${fmt(c.limit)})`); }
+    let wt = null;
+    if (p.weight) { wt = S.weights.find((w) => w.id === p.weight); if (!wt || wt.status !== 'approved' || wt.linked) fail('تذكرة الوزن غير صالحة للربط'); }
+    const qty = wt ? wt.net : q;
+    const real = qty * price;
+    const cost = moveOut(S, p.item, qty);
+    const no = next('INV');
+    post(S, `فاتورة بيع ${no}`, [{ a: 'cash', d: Math.min(paid, real) }, { a: 'ar', d: Math.max(real - paid, 0), p: p.customer }, { a: 'rev', c: real }]);
+    post(S, `كلفة ${no}`, [{ a: 'cogs', d: cost }, { a: 'inv', c: cost }]);
+    if (wt) wt.linked = no;
+    S.sales.push({ no, customer: p.customer, item: p.item, qty, total: real, paid: Math.min(paid, real) });
+  },
+  'purchase.create'(p) { S.purchases.push({ id: uid(), no: next('PO'), supplier: p.supplier, item: p.item, qty: p.qty, price: p.price, status: 'draft' }); },
+  'expense.create'(p) {
+    cashSufficient(S, p.amount);
+    const e = { id: uid(), no: next('EXP'), amount: p.amount, desc: p.desc, status: 'pending' };
+    if (p.amount <= S.expenseLimit) { postExpense(e); } S.expenses.push(e);
+  },
+  'receipt.create'(p) {
+    const cur = bal(S, 'ar', p.customer); if (p.amount > cur + 1e-9) fail('المبلغ أكبر من رصيد الزبون المستحق');
+    post(S, 'سند قبض', [{ a: 'cash', d: p.amount }, { a: 'ar', c: p.amount, p: p.customer }]);
+  },
+};
+function postExpense(e) { post(S, `مصروف ${e.no}: ${e.desc}`, [{ a: 'exp', d: e.amount }, { a: 'cash', c: e.amount }]); e.status = 'posted'; }
+// every business document goes through here with a unique opId: online it runs at once, offline it waits in the queue
+function submit(type, payload) {
+  const op = { id: uid(), type, payload };
+  if (!S.online) { S.queue.push(op); return 'queued'; }
+  runOp(op); return 'applied';
+}
+function runOp(op) { if (S.seen[op.id]) return 'duplicate'; OPS[op.type](op.payload); S.seen[op.id] = true; S.last = op; return 'applied'; }
+function syncNow() {
+  if (!S.online) fail('لا يوجد اتصال');
+  let a = 0, r = 0, d = 0;
+  for (const op of [...S.queue]) {
+    S.queue = S.queue.filter((x) => x !== op);
+    try { const res = runOp(op); if (res === 'duplicate') d++; else a++; } catch (e) { if (!(e instanceof Biz)) throw e; S.rejected.push({ op, msg: e.message }); r++; }
+  }
+  return { a, r, d };
+}
+const needOnline = () => { if (!S.online) fail('هذه العملية تحتاج اتصالاً بالخادم — لم يُحفظ شيء. (في التطبيق الحقيقي: الوزن والاستلام والإنتاج والموافقات)'); };
+
+// ---------------------------------------------------------------- Arabic amount parser (rule-based, like the real server: no AI arithmetic)
+const W = { 'صفر':0,'واحد':1,'وحدة':1,'اثنين':2,'اثنان':2,'ثلاثة':3,'ثلاث':3,'اربعة':4,'أربعة':4,'خمسة':5,'خمس':5,'ستة':6,'سته':6,'سبعة':7,'ثمانية':8,'تمانية':8,'تسعة':9,'عشرة':10,'عشر':10,'احد عشر':11,'عشرين':20,'ثلاثين':30,'اربعين':40,'أربعين':40,'خمسين':50,'ستين':60,'سبعين':70,'ثمانين':80,'تسعين':90,'مية':100,'مئة':100,'ميه':100,'مائة':100,'مئتين':200,'ميتين':200,'ثلثمية':300,'ثلاثمائة':300,'اربعمية':400,'خمسمية':500,'ستمية':600,'سبعمية':700,'ثمانمية':800,'تسعمية':900 };
+function parseAmountAr(text) {
+  const toks = toLatin(text).replace(/[،.]/g, ' ').split(/\s+/).filter(Boolean);
+  let total = 0, cur = 0, seen = false;
+  for (let t of toks) {
+    if (t.length > 1 && t[0] === 'و' && (W[t.slice(1)] !== undefined || /^(ألف|الف|مليون)$/.test(t.slice(1)))) t = t.slice(1);
+    if (/^\d+(\.\d+)?$/.test(t)) { cur += Number(t); seen = true; }
+    else if (W[t] !== undefined) { cur += W[t]; seen = true; }
+    else if (/^(ألف|الف|الاف|آلاف)$/.test(t) && seen) { total += (cur || 1) * 1000; cur = 0; }
+    else if (t === 'مليون' && seen) { total += (cur || 1) * 1e6; cur = 0; }
+    else if (seen && total + cur > 0 && !/^و/.test(t)) { if (!/^(دينار|الف|ألف)/.test(t)) break; }
+  }
+  const v = total + cur; return seen && v > 0 ? v : null;
+}
+function parseVoice(text) {
+  const amt = parseAmountAr(text);
+  const exp = /(صرف|مصروف|دفعنا|صرفنا)/.test(text), rec = /(استلمنا|قبضنا|وصل|قبض)/.test(text);
+  const cust = S.customers.find((c) => text.includes(c.name.split(' ')[0]) || text.includes(c.name));
+  if (rec) return { intent: 'receipt', amount: amt, customer: cust?.id || null, desc: text, missing: [!amt && 'المبلغ', !cust && 'الزبون'].filter(Boolean) };
+  if (exp) return { intent: 'expense', amount: amt, desc: text, missing: [!amt && 'المبلغ'].filter(Boolean) };
+  return { intent: 'unknown', missing: [] };
+}
+
+// ---------------------------------------------------------------- UI
+const TITLES = { home: 'تطبيق المعمل', sale: 'فاتورة بيع', purchase: 'طلب شراء', expense: 'مصروف', receipt: 'سند قبض', weights: 'تذاكر الوزن', weight: 'تذكرة وزن', purchases: 'أوامر الشراء', po: 'أمر شراء', prod: 'الإنتاج', books: 'الحسابات والمخزون', voice: 'إدخال صوتي/نصي', sync: 'مركز المزامنة', approvals: 'اعتماد المصروفات' };
+const go = (screen, arg) => { S.screen = screen; S.arg = arg ?? null; draw(); window.scrollTo(0, 0); };
+const opt = (arr, sel) => arr.map((o) => `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${o.name}</option>`).join('');
+const itemOpts = (keys) => keys.map((k) => `<option value="${k}">${S.items[k].name}</option>`).join('');
+const v = (id) => $(id)?.value;
+const tile = (i, t, sub, scr) => `<button class="tile" onclick="go('${scr}')"><span class="i">${i}</span><span><b>${t}</b><small>${sub}</small></span></button>`;
+
+function draw() {
+  const home = S.screen === 'home';
+  const net = `<div class="net ${S.online ? 'on' : 'off'}"><span>${S.online ? '● متصل' : '○ غير متصل — العمل مستمر على الجهاز'} • بانتظار الإرسال: ${S.queue.length} • مرفوض: ${S.rejected.length}</span><button class="go sec" style="width:auto;margin:0;padding:4px 10px;font-size:13px" onclick="toggleNet()">${S.online ? 'قطع الاتصال' : 'وصل الاتصال'}</button></div>`;
+  $('app').innerHTML = `<div class="bar">${home ? '' : '<button onclick="go(\'home\')">→</button>'}<h1>${TITLES[S.screen]}</h1>${home ? '' : ''}</div>${net}<div class="body">${SCREENS[S.screen]()}</div>`;
+}
+function toggleNet() { S.online = !S.online; if (S.online) { try { const r = syncNow(); if (r.a + r.r + r.d) toast(`عاد الاتصال: أُرسل ${r.a}، مرفوض ${r.r}، مكرر ${r.d}`); else toast('عاد الاتصال'); } catch (e) { toast(e.message, 1); } } else toast('قُطع الاتصال: ما تحفظه الآن يبقى على الجهاز ويُرسل لاحقاً'); draw(); }
+function run(fn, okMsg, after) { try { fn(); if (okMsg) toast(okMsg); if (after) after(); else draw(); } catch (e) { if (e instanceof Biz) toast(e.message, 1); else { console.error(e); toast('خطأ غير متوقع', 1); } } }
+function saved(res, msg) { toast(res === 'queued' ? 'حُفظت على الجهاز وستُرسل عند توفر الاتصال' : msg); go('home'); }
+
+const SCREENS = {
+  home() {
+    const cash = bal(S, 'cash'), ar = bal(S, 'ar'), ap = -bal(S, 'ap');
+    return `<div class="card"><div>رصيد الصندوق</div><div class="big">${fmt(cash)} د.ع</div><div class="hint">زبائن مدينون: ${fmt(ar)} • مستحق للموردين: ${fmt(ap)} • مخزون: مطاط ${fmt(S.stock.RUB.q)} كغم، مسحوق ${fmt(S.stock.PWD.q)} كغم</div></div>
+    <h3>تعمل دون اتصال (تُحفظ على الجهاز ثم تُزامَن)</h3>
+    ${tile('🧾', 'فاتورة بيع', 'نقدي أو آجل، مع ربط تذكرة وزن', 'sale')}${tile('🛒', 'طلب شراء', 'مسودة تُرسل للموافقة لاحقاً', 'purchase')}${tile('💸', 'مصروف', `فوق ${fmt(S.expenseLimit)} يحتاج اعتماداً`, 'expense')}${tile('📥', 'سند قبض من زبون', '', 'receipt')}
+    <h3>تحتاج اتصالاً بالخادم</h3>
+    ${tile('⚖️', 'الميزان — تصوير وتذاكر الوزن', 'مراجعة القراءة واعتماد الصافي', 'weights')}${tile('📦', 'أوامر الشراء', 'إرسال، موافقة، استلام', 'purchases')}${tile('🏭', 'الإنتاج', 'مدخلات ونواتج وهدر وتكاليف', 'prod')}${tile('✅', 'اعتماد المصروفات', S.expenses.filter((e) => e.status === 'pending').length + ' بانتظار الاعتماد', 'approvals')}
+    ${tile('📒', 'الحسابات والمخزون', 'ميزان المراجعة وكشوف الحساب', 'books')}${tile('🎙️', 'إدخال صوتي/نصي', 'مراجعة قبل الحفظ', 'voice')}${tile('🔄', 'مركز المزامنة', 'المعلّق والمرفوض', 'sync')}
+    <div class="hint">جرّب: اقطع الاتصال، سجّل فاتورة بيع بكمية أكبر من المخزون، ثم أعد الاتصال وشاهد رفض الخادم في «مركز المزامنة».</div>`;
+  },
+  sale() {
+    const wts = S.weights.filter((w) => w.status === 'approved' && !w.linked && w.op === 'sale');
+    return `<label>الزبون (اختياري للنقدي)</label><select id="f_c"><option value="">— نقدي —</option>${opt(S.customers)}</select>
+    <label>الصنف</label><select id="f_i">${itemOpts(['RUB', 'PWD'])}</select>
+    ${wts.length ? `<label>ربط تذكرة وزن (الكمية من الصافي)</label><select id="f_w"><option value="">بدون</option>${wts.map((w) => `<option value="${w.id}">${w.no} — ${fmt(w.net)} كغم</option>`).join('')}</select>` : ''}
+    <label>الكمية (كغم)</label><input id="f_q" inputmode="decimal" value="1000">
+    <label>سعر الكغم</label><input id="f_p" inputmode="decimal" value="500">
+    <label>المدفوع الآن</label><input id="f_pd" inputmode="decimal" value="0">
+    <div class="hint">مخزون الصنف المتاح: مطاط ${fmt(S.stock.RUB.q)} • مسحوق ${fmt(S.stock.PWD.q)} كغم. الإجمالي المعروض للمعاينة فقط؛ الحساب النهائي عند التسجيل.</div>
+    <button class="go" onclick="doSale()">حفظ</button>`;
+  },
+  purchase() {
+    return `<label>المورد</label><select id="f_s">${opt(S.suppliers)}</select><label>الصنف</label><select id="f_i"><option value="RUB">مطاط خام</option></select>
+    <label>الكمية (كغم)</label><input id="f_q" value="5000" inputmode="decimal"><label>سعر الكغم</label><input id="f_p" value="350" inputmode="decimal">
+    <button class="go" onclick="doPurchase()">حفظ كمسودة</button>`;
+  },
+  expense() { return `<label>المبلغ</label><input id="f_a" inputmode="decimal" placeholder="75000"><label>البيان</label><input id="f_d" placeholder="وقود للمولدة"><div class="hint">الصندوق: ${fmt(bal(S, 'cash'))}. المصروف الأعلى من ${fmt(S.expenseLimit)} يبقى «بانتظار الاعتماد».</div><button class="go" onclick="doExpense()">حفظ</button>`; },
+  receipt() { return `<label>الزبون</label><select id="f_c">${opt(S.customers)}</select><label>المبلغ</label><input id="f_a" inputmode="decimal"><div class="hint">مستحق على الزبون الآن: ${fmt(bal(S, 'ar', 'C1'))}</div><button class="go" onclick="doReceipt()">حفظ</button>`; },
+  weights() {
+    return `<button class="go" onclick="newWeight()">+ وزنة جديدة</button>` + (S.weights.length ? S.weights.map((w) => `<button class="tile" onclick="go('weight','${w.id}')"><span class="i">⚖️</span><span><b>${w.no} — ${w.plate}</b><small>${w.op === 'purchase' ? 'شراء' : 'بيع'} • ${wst(w)}${w.net ? ' • الصافي ' + fmt(w.net) + ' كغم' : ''}</small></span></button>`).join('') : '<p class="hint">لا توجد تذاكر.</p>');
+  },
+  weight() {
+    const w = S.weights.find((x) => x.id === S.arg); if (!w) return 'غير موجودة';
+    const st = (stage) => {
+      const r = w.r[stage], label = stage === 'first' ? 'القراءة الأولى' : 'القراءة الثانية', kind = (stage === 'first') === (w.first === 'gross') ? 'قائم (محمّلة)' : 'فارغ';
+      if (!r) { const ok = stage === 'first' || w.r.first; return `<div class="card"><b>${label} — ${kind}</b>${ok ? `<label>صورة شاشة الميزان (بدل الكاميرا)</label><input type="file" accept="image/*" id="img_${stage}" onchange="pv(this,'${stage}')"><img id="pv_${stage}" class="pv" hidden>
+        <label>الأرقام الظاهرة في الصورة (في التطبيق الحقيقي تُقرأ تلقائياً بـ ML Kit)</label><input id="ocr_${stage}" class="ltr" placeholder="ST,GS 6 200 kg"><button class="go" onclick="capture('${w.id}','${stage}')">حفظ الصورة والقراءة</button>` : '<div class="hint">بانتظار القراءة الأولى</div>'}</div>`; }
+      return `<div class="card"><b>${label} — ${kind}</b><div class="row"><span>قراءة الجهاز</span><span>${r.ocr == null ? 'لم تُقرأ' : fmt(r.ocr) + ' كغم'}</span></div>
+        ${r.img ? `<img class="pv" src="${r.img}">` : ''}
+        ${r.approved != null ? `<div class="row"><b>المعتمد</b><b>${fmt(r.approved)} كغم</b></div>${r.reason ? `<div class="hint">سبب التعديل: ${r.reason}</div>` : ''}` :
+        `<label>الوزن (كغم)</label><input id="rv_${stage}" class="ltr" value="${r.ocr ?? ''}"><label>سبب التعديل (إلزامي إن اختلف عن قراءة الجهاز أو لم تُقرأ)</label><input id="rs_${stage}"><button class="go" onclick="review('${w.id}','${stage}')">اعتماد القراءة</button>`}</div>`; };
+    return `<div class="card"><b>${w.plate}</b> — ${wst(w)}${w.status === 'approved' ? `<div class="row"><span>قائم</span><span>${fmt(w.gross)}</span></div><div class="row"><span>فارغ</span><span>${fmt(w.tare)}</span></div><div class="row"><b>الصافي (حسبه الخادم)</b><b>${fmt(w.net)} كغم</b></div>` : ''}</div>${st('first')}${st('second')}
+      ${w.r.first?.approved != null && w.r.second?.approved != null && w.status !== 'approved' ? `<button class="go" onclick="approveW('${w.id}')">اعتماد التذكرة</button>` : ''}`;
+  },
+  purchases() { return S.purchases.length ? S.purchases.map((p) => `<button class="tile" onclick="go('po','${p.id}')"><span class="i">📦</span><span><b>${p.no} — ${S.suppliers[0].name}</b><small>${pst(p)} • ${fmt(p.qty * p.price)} د.ع</small></span></button>`).join('') : '<p class="hint">لا توجد أوامر. أنشئ «طلب شراء» أولاً.</p>'; },
+  po() {
+    const p = S.purchases.find((x) => x.id === S.arg); if (!p) return 'غير موجود';
+    const wts = S.weights.filter((w) => w.status === 'approved' && !w.linked && w.op === 'purchase');
+    return `<div class="card"><b>${p.no}</b> — ${pst(p)}<div class="row"><span>مطاط خام × ${fmt(p.qty)} كغم</span><span>${fmt(p.qty * p.price)}</span></div>${p.recv != null ? `<div class="row"><span>المستلم</span><span>${fmt(p.recv)} كغم</span></div>` : ''}</div>
+    ${p.status === 'draft' ? `<button class="go" onclick="poAct('${p.id}','requested')">إرسال للموافقة</button>` : ''}${p.status === 'requested' ? `<button class="go" onclick="poAct('${p.id}','approved')">موافقة</button>` : ''}
+    ${p.status === 'approved' ? `<h3>استلام البضاعة</h3>${wts.length ? `<label>ربط تذكرة وزن (الكمية من الصافي على الخادم)</label><select id="r_w"><option value="">بدون</option>${wts.map((w) => `<option value="${w.id}">${w.no} — ${fmt(w.net)} كغم</option>`).join('')}</select>` : ''}<label>الكمية المستلمة (تُهمل عند ربط وزن)</label><input id="r_q" value="${p.qty}"><label>دفعة فورية (اختياري)</label><input id="r_p" value="0"><button class="go" onclick="receive('${p.id}')">تأكيد الاستلام</button>` : ''}`;
+  },
+  prod() {
+    return `<div class="card hint">يستهلك مطاطاً خاماً بكلفته المرجّحة وينتج مسحوقاً + هدراً. الخادم يرفض الإنتاج إن لم تتوازن الكتل.</div>
+    <label>مطاط خام مستهلك (كغم) — المتوفر ${fmt(S.stock.RUB.q)}</label><input id="p_in" value="1000"><label>مسحوق ناتج (كغم)</label><input id="p_good" value="900"><label>هدر (كغم)</label><input id="p_waste" value="100"><label>تكلفة طاقة/أجور</label><input id="p_cost" value="50000"><button class="go" onclick="doProd()">إكمال الإنتاج</button>
+    ${S.productions.map((p) => `<div class="card hint">${p.no}: ${fmt(p.in)} ← ${fmt(p.good)} مسحوق + ${fmt(p.waste)} هدر • كلفة الكغم ${fmt(p.unit)}</div>`).join('')}`;
+  },
+  approvals() { const l = S.expenses.filter((e) => e.status === 'pending'); return l.length ? l.map((e) => `<div class="card"><b>${fmt(e.amount)}</b> — ${e.desc}<button class="go" onclick="apprExp('${e.id}')">اعتماد</button></div>`).join('') : '<p class="hint">لا توجد مصروفات بانتظار الاعتماد.</p>'; },
+  books() {
+    const accs = Object.keys(ACC).map((k) => ({ k, b: bal(S, k) })); const D = accs.filter((a) => a.b > 0).reduce((x, a) => x + a.b, 0), C = -accs.filter((a) => a.b < 0).reduce((x, a) => x + a.b, 0);
+    return `<h3>ميزان المراجعة</h3><div class="card">${accs.map((a) => `<div class="row"><span>${ACC[a.k]}</span><span>${a.b >= 0 ? 'مدين ' : 'دائن '}${fmt(Math.abs(a.b))}</span></div>`).join('')}<div class="row"><b>الإجمالي</b><b>${fmt(D)} / ${fmt(C)} ${Math.abs(D - C) < 0.01 ? '<span class="tag ok">متوازن</span>' : '<span class="tag bad">غير متوازن</span>'}</b></div></div>
+    <h3>المخزون (متوسط مرجّح)</h3><div class="card">${['RUB', 'PWD'].map((k) => `<div class="row"><span>${S.items[k].name}</span><span>${fmt(S.stock[k].q)} كغم • متوسط ${fmt(wac(S, k))}</span></div>`).join('')}<div class="row"><span>قيمة المخزون بالدفتر</span><span>${fmt(bal(S, 'inv'))} = ${fmt(S.stock.RUB.v + S.stock.PWD.v)} ${Math.abs(bal(S, 'inv') - S.stock.RUB.v - S.stock.PWD.v) < 0.01 ? '<span class="tag ok">متطابق</span>' : '<span class="tag bad">فرق</span>'}</span></div></div>
+    <h3>كشف حساب — ${S.customers[0].name}</h3><div class="card"><div class="row"><b>المستحق</b><b>${fmt(bal(S, 'ar', 'C1'))}</b></div><div class="hint">سقف الائتمان ${fmt(S.customers[0].limit)}</div></div>
+    <h3>كشف حساب — ${S.suppliers[0].name}</h3><div class="card"><div class="row"><b>المستحق له</b><b>${fmt(-bal(S, 'ap', 'S1'))}</b></div></div>
+    <h3>القيود (${S.je.length})</h3><div class="card">${S.je.slice(-8).reverse().map((j) => `<div class="row"><span>${j.n}. ${j.memo}</span><span>${fmt(j.lines.reduce((x, l) => x + (l.d || 0), 0))}</span></div>`).join('')}</div>`;
+  },
+  voice() {
+    const d = S.arg;
+    return `<div class="hint">اكتب ما كنت ستقوله، مثال: «صرفنا خمسة وسبعين ألف دينار وقود للمولدة» أو «استلمنا من شركة الفرات مئتين وخمسين ألف». لا يُحفظ شيء قبل اعتمادك. (الميكروفون غير متاح في هذه المعاينة؛ التطبيق الحقيقي يستخدم مُتعرّف الكلام في الجهاز.)</div>
+    <label>النص</label><textarea id="vtxt" rows="3"></textarea><button class="go" onclick="doParse()">تحليل</button>
+    ${d ? `<div class="card"><b>المسودة: ${d.intent === 'expense' ? 'مصروف' : d.intent === 'receipt' ? 'سند قبض' : 'غير مفهومة'}</b>${d.intent !== 'unknown' ? `<div class="row"><span>المبلغ</span><span>${d.amount ? fmt(d.amount) : '—'}</span></div>` : ''}${d.intent === 'receipt' ? `<div class="row"><span>الزبون</span><span>${d.customer ? 'شركة الفرات' : '—'}</span></div>` : ''}
+    ${d.missing.length ? `<div class="hint" style="color:#b3261e">ناقص: ${d.missing.join('، ')} — عدّل النص وأعد التحليل</div>` : ''}${d.intent !== 'unknown' && !d.missing.length ? `<button class="go" onclick="confirmVoice()">اعتماد وحفظ</button>` : ''}<button class="go sec" onclick="S.arg=null;draw()">إلغاء المسودة</button></div>` : ''}`;
+  },
+  sync() {
+    return `<div class="card"><div class="row"><span>بانتظار الإرسال</span><b>${S.queue.length}</b></div>${S.queue.map((o) => `<div class="hint">• ${o.type}</div>`).join('')}<button class="go" onclick="run(()=>{const r=syncNow();toast('أُرسل '+r.a+'، مرفوض '+r.r+'، مكرر '+r.d)})">مزامنة الآن</button></div>
+    <div class="card"><b>مرفوض من الخادم (${S.rejected.length})</b>${S.rejected.map((r, i) => `<div class="row"><span>${r.op.type}<br><span class="tag bad">${r.msg}</span></span><button class="go sec" style="width:auto;margin:0;padding:4px 10px" onclick="S.rejected.splice(${i},1);draw()">إهمال</button></div>`).join('') || '<div class="hint">لا شيء</div>'}</div>
+    <div class="card"><b>اختبار عدم التكرار</b><div class="hint">يعيد إرسال آخر عملية طُبّقت بالمعرّف نفسه (كأن الرد ضاع). يجب ألا تتكرر.</div><button class="go sec" onclick="run(()=>{if(!S.last)fail('لا توجد عملية');if(!S.online)fail('لا يوجد اتصال');const r=runOp(S.last);toast(r==='duplicate'?'الخادم تعرّف عليها كمكررة ولم يطبّقها ثانية ✔':'طُبّقت')})">إعادة إرسال آخر عملية</button></div>`;
+  },
+};
+const wst = (w) => ({ capturing: 'قيد التصوير', pending_review: 'بانتظار المراجعة', approved: 'معتمدة' }[w.status]);
+const pst = (p) => ({ draft: 'مسودة', requested: 'بانتظار الموافقة', approved: 'معتمد', received: 'مستلم' }[p.status]);
+
+// ---------------------------------------------------------------- actions
+function doSale() { run(() => {
+  const q = num(v('f_q')), pr = num(v('f_p')), pd = v('f_pd') ? num(v('f_pd')) : 0;
+  if (!(q > 0) || !(pr > 0) || isNaN(pd)) fail('أدخل كمية وسعراً ومبلغاً صحيحاً');
+  saved(submit('sale.create', { customer: v('f_c') || null, item: v('f_i'), qty: q, price: pr, paid: pd, weight: v('f_w') || null }), 'سُجّلت الفاتورة وقيودها');
+}, null, () => {}); }
+function doPurchase() { run(() => { const q = num(v('f_q')), p = num(v('f_p')); if (!(q > 0) || !(p > 0)) fail('أدخل كمية وسعراً صحيحين'); saved(submit('purchase.create', { supplier: v('f_s'), item: 'RUB', qty: q, price: p }), 'حُفظت المسودة'); }, null, () => {}); }
+function doExpense() { run(() => { const a = num(v('f_a')); if (!(a > 0) || (v('f_d') || '').trim().length < 2) fail('أدخل مبلغاً وبياناً'); saved(submit('expense.create', { amount: a, desc: v('f_d').trim() }), 'سُجّل المصروف'); }, null, () => {}); }
+function doReceipt() { run(() => { const a = num(v('f_a')); if (!(a > 0)) fail('أدخل مبلغاً صحيحاً'); saved(submit('receipt.create', { customer: v('f_c'), amount: a }), 'سُجّل السند'); }, null, () => {}); }
+function newWeight() { run(() => { needOnline(); const w = { id: uid(), no: next('WT'), plate: '12345 بغداد', op: 'purchase', first: 'gross', r: {}, status: 'capturing' }; S.weights.unshift(w); go('weight', w.id); }, null, () => {}); }
+function pv(inp, stage) { const f = inp.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { const i = $('pv_' + stage); i.src = r.result; i.hidden = false; i.dataset.url = r.result; }; r.readAsDataURL(f); }
+function capture(id, stage) { run(() => { needOnline(); const w = S.weights.find((x) => x.id === id); const i = $('pv_' + stage); if (!i?.dataset.url) fail('التقط/ارفع صورة شاشة الميزان أولاً'); const t = v('ocr_' + stage) || ''; w.r[stage] = { img: i.dataset.url, ocr: t ? parseScale(t) : null, raw: t, approved: null }; if (stage === 'second') w.status = 'pending_review'; toast(w.r[stage].ocr == null ? 'حُفظت الصورة — لم تُقرأ الأرقام، أدخل القيمة يدوياً' : 'حُفظت الصورة وقُرئت الأرقام — راجعها'); }); }
+function review(id, stage) { run(() => { needOnline(); const w = S.weights.find((x) => x.id === id), r = w.r[stage]; const val = num(v('rv_' + stage)); if (!(val > 0)) fail('أدخل وزناً صحيحاً'); const differs = r.ocr == null || val !== r.ocr; const reason = (v('rs_' + stage) || '').trim(); if (differs && reason.length < 3) fail(r.ocr == null ? 'الإدخال اليدوي يتطلب ذكر السبب' : 'تعديل قراءة الجهاز يتطلب سبباً'); r.approved = val; r.reason = differs ? reason : ''; toast('اعتُمدت القراءة'); }); }
+function approveW(id) { run(() => { needOnline(); const w = S.weights.find((x) => x.id === id); const a = w.r.first.approved, b = w.r.second.approved; const gross = w.first === 'gross' ? a : b, tare = w.first === 'gross' ? b : a; if (gross <= tare) fail('الوزن القائم يجب أن يكون أكبر من الفارغ — أعد الوزن'); w.gross = gross; w.tare = tare; w.net = gross - tare; w.status = 'approved'; toast('اعتُمدت التذكرة — الصافي ' + fmt(w.net) + ' كغم (محسوب على الخادم)'); }); }
+function poAct(id, st) { run(() => { needOnline(); S.purchases.find((p) => p.id === id).status = st; toast(st === 'requested' ? 'أُرسل للموافقة' : 'تمت الموافقة'); }); }
+function receive(id) { run(() => { needOnline(); const p = S.purchases.find((x) => x.id === id); let q = num(v('r_q')); const wid = v('r_w'); if (wid) { const w = S.weights.find((x) => x.id === wid); q = w.net; w.linked = p.no; } if (!(q > 0)) fail('أدخل كمية صحيحة'); if (q > p.qty * 1.05) fail('الكمية المستلمة تتجاوز المطلوب بأكثر من نسبة السماح (5٪)'); const total = q * p.price, pay = v('r_p') ? num(v('r_p')) : 0; if (isNaN(pay) || pay > total) fail('الدفعة أكبر من قيمة الاستلام'); if (pay > 0) cashSufficient(S, pay); moveIn(S, p.item, q, total); post(S, `استلام ${p.no}`, [{ a: 'inv', d: total }, { a: 'ap', c: total, p: 'S1' }]); if (pay > 0) post(S, `دفعة ${p.no}`, [{ a: 'ap', d: pay, p: 'S1' }, { a: 'cash', c: pay }]); p.status = 'received'; p.recv = q; toast('تم الاستلام وتحديث المخزون'); }); }
+function doProd() { run(() => { needOnline(); const i = num(v('p_in')), g = num(v('p_good')), w = num(v('p_waste')), c = v('p_cost') ? num(v('p_cost')) : 0; if (!(i > 0) || !(g > 0) || isNaN(w) || isNaN(c)) fail('أدخل كميات صحيحة'); if (Math.abs(i - g - w) > i * 0.01) fail(`الكتل لا تتوازن: المدخل ${fmt(i)} ≠ التام + الهدر ${fmt(g + w)}`); const raw = moveOut(S, 'RUB', i); const tot = raw + c; moveIn(S, 'PWD', g, tot); post(S, 'إنتاج', [{ a: 'inv', d: tot }, { a: 'inv', c: raw }, { a: 'cash', c: c }]); S.productions.push({ no: next('PRD'), in: i, good: g, waste: w, unit: tot / g }); toast('اكتمل الإنتاج وتم ترحيل المخزون والقيود'); }); }
+function apprExp(id) { run(() => { needOnline(); const e = S.expenses.find((x) => x.id === id); cashSufficient(S, e.amount); postExpense(e); toast('اعتُمد المصروف'); }); }
+function doParse() { run(() => { const t = (v('vtxt') || '').trim(); if (t.length < 3) fail('اكتب جملة'); needOnline(); S.arg = parseVoice(t); }, null, () => { const d = S.arg; draw(); }); }
+function confirmVoice() { run(() => { needOnline(); const d = S.arg; if (d.intent === 'expense') submit('expense.create', { amount: d.amount, desc: d.desc }); else submit('receipt.create', { customer: d.customer, amount: d.amount }); S.arg = null; toast('تم الحفظ بعد اعتمادك'); }); }
+draw();
+</script>
+</body>
+</html>
