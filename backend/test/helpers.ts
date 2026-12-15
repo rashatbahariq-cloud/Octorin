@@ -33,7 +33,7 @@ export async function provision(code: string, ownerUser = 'owner1', password = '
 }
 
 export async function setupApp() {
-  const app = await buildApp({ logger: false, rateLimitMax: 100000 });
+  const app = await buildApp({ logger: process.env.TEST_LOG === '1', rateLimitMax: 100000 });
   return app;
 }
 

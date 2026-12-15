@@ -6,6 +6,11 @@ import { config } from './config.js';
 import { mapError, HttpError } from './errors.js';
 import { authRoutes } from './routes/auth.js';
 import { userRoutes } from './routes/users.js';
+import { masterRoutes } from './routes/master.js';
+import { purchaseRoutes } from './routes/purchases.js';
+import { salesRoutes } from './routes/sales.js';
+import { financeRoutes } from './routes/finance.js';
+import { accountingRoutes } from './routes/accounting.js';
 
 export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number } = {}) {
   const app = Fastify({ logger: opts.logger ?? config.env !== 'test', trustProxy: true, bodyLimit: 2 * 1024 * 1024 });
@@ -26,5 +31,10 @@ export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number }
   app.get('/healthz', async () => ({ status: 'ok' }));
   authRoutes(app);
   userRoutes(app);
+  masterRoutes(app);
+  purchaseRoutes(app);
+  salesRoutes(app);
+  financeRoutes(app);
+  accountingRoutes(app);
   return app;
 }
