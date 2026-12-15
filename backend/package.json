@@ -11,6 +11,7 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "migrate": "tsx src/db/migrate.ts",
+    "create-platform-admin": "tsx src/scripts/create-platform-admin.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

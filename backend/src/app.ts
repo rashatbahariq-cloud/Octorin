@@ -18,6 +18,8 @@ import { productionRoutes } from './routes/production.js';
 import { cashRoutes } from './routes/cash.js';
 import { voiceRoutes } from './routes/voice.js';
 import { syncRoutes } from './routes/sync.js';
+import { platformRoutes } from './routes/platform.js';
+import { supportRoutes } from './routes/support.js';
 
 export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number } = {}) {
   const app = Fastify({ logger: opts.logger ?? config.env !== 'test', trustProxy: true, bodyLimit: 2 * 1024 * 1024 });
@@ -50,5 +52,7 @@ export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number }
   cashRoutes(app);
   voiceRoutes(app);
   syncRoutes(app);
+  platformRoutes(app);
+  supportRoutes(app);
   return app;
 }

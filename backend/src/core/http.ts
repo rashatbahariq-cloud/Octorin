@@ -66,13 +66,13 @@ export function tenantRoute<T>(
       if (!claims.tid) throw unauthorized();
       if (claims.limited && !opts.allowLimited) throw forbidden('mfa_enrollment_required', 'يجب تفعيل المصادقة الثنائية أولاً');
       const isSupport = claims.typ === 'support';
-      if (isSupport && mutating) throw forbidden('support_read_only', 'وصول الدعم للقراءة فقط');
 
-      // Every support-mode request is audited in its own transaction BEFORE anything else (even if later denied).
+      // Every support-mode request is audited in its own transaction BEFORE anything else (even attempted writes that are then denied).
       if (isSupport) {
         await dbAudit(claims.tid, { type: 'support', id: claims.sub }, 'support.request',
           { method, url: req.url, grant: claims.gid }, req.ip);
       }
+      if (isSupport && mutating) throw forbidden('support_read_only', 'وصول الدعم للقراءة فقط');
 
       const c = await appPool.connect();
       let done = false;
