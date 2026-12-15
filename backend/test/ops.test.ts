@@ -159,3 +159,12 @@ describe('cash: transfers, custody shifts, variance, handover', () => {
     expect((await trial()).balanced).toBe(true);
   });
 });
+
+describe('framework-level client errors', () => {
+  it('an empty JSON body is a 400, not a 500', async () => {
+    const r = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: { 'content-type': 'application/json' } });
+    expect(r.statusCode).toBe(400); expect(r.json().error.code).toBe('bad_request');
+    const bad = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: { 'content-type': 'application/json' }, payload: '{not json' });
+    expect(bad.statusCode).toBe(400);
+  });
+});

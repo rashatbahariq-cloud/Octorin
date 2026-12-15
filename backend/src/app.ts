@@ -30,6 +30,10 @@ export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number }
   app.setErrorHandler((err, req, reply) => {
     const e = err as any;
     if (e?.statusCode === 429) return reply.code(429).send({ error: { code: 'rate_limited', message: 'طلبات كثيرة. حاول بعد قليل' } });
+    // framework-level client errors (malformed/empty JSON body, payload too large, unsupported media type) are the caller's fault, not a 500
+    if (typeof e?.statusCode === 'number' && e.statusCode >= 400 && e.statusCode < 500 && typeof e?.code === 'string' && e.code.startsWith('FST_ERR')) {
+      return reply.code(e.statusCode).send({ error: { code: e.statusCode === 413 ? 'payload_too_large' : 'bad_request', message: e.statusCode === 413 ? 'حجم الطلب أكبر من المسموح' : 'طلب غير صالح', requestId: req.id } });
+    }
     const he = mapError(err);
     if (he.status >= 500) req.log.error({ err }, 'unhandled error'); // never swallowed
     else if (!(err instanceof HttpError) && e?.code) req.log.warn({ code: e.code, constraint: e.constraint }, 'db error mapped');

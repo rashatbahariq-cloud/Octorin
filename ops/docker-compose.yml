@@ -1,0 +1,45 @@
+# SAAS BY OCTORIN — single-host production-style stack (Managed Central Cloud run by Octorin).
+#   cp ops/.env.example ops/.env   (fill every value; the API refuses to start in production with dev defaults)
+#   docker compose -f ops/docker-compose.yml --env-file ops/.env up -d --build
+# Status: written but NOT exercised in the development sandbox (no Docker daemon there).
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: octorin
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d octorin"], interval: 5s, retries: 20 }
+    # not published to the host: only the api/migrate containers reach it
+  migrate:
+    build: ../backend
+    command: ["npx", "tsx", "src/db/migrate.ts"]
+    environment: &apienv
+      NODE_ENV: production
+      DB_HOST: db
+      DB_NAME: octorin
+      OWNER_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?}@db:5432/octorin
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      PLATFORM_JWT_SECRET: ${PLATFORM_JWT_SECRET:?}
+      MFA_ENC_KEY: ${MFA_ENC_KEY:?}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+  api:
+    build: ../backend
+    restart: unless-stopped
+    environment: *apienv
+    volumes: [uploads:/app/data/uploads]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 15s, retries: 5 }
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data]
+    environment: { API_HOST: "${API_HOST:?}" }
+    depends_on: [api]
+volumes: { pgdata: {}, uploads: {}, caddy_data: {} }

@@ -1,0 +1,9 @@
+# Automatic HTTPS (Let's Encrypt). API_HOST e.g. api.example-octorin.com
+{$API_HOST} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy api:8080
+}
