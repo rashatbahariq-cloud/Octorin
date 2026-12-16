@@ -13,7 +13,7 @@ const D = {
   notConnected: ['غير متصل', 'NOT CONNECTED'], notConfigured: ['غير مهيأ', 'NOT CONFIGURED'], timeline: ['السجل', 'Timeline'], items: ['الأصناف', 'Items'], available: ['المتاح', 'Available'], onHand: ['الفعلي', 'On hand'],
   warehouse: ['المستودع', 'Warehouse'], receive: ['استلام', 'Receive'], unitCost: ['التكلفة', 'Unit cost'], transfers: ['التحويلات', 'Transfers'], campaigns: ['الحملات', 'Campaigns'], spend: ['الإنفاق', 'Spend'],
   trial: ['ميزان المراجعة', 'Trial balance'], income: ['قائمة الدخل', 'Income statement'], balance: ['الميزانية', 'Balance sheet'], cashflow: ['التدفق النقدي', 'Cash flow'], ar: ['الذمم المدينة', 'Receivables'], ap: ['الذمم الدائنة', 'Payables'],
-  divisions: ['ربحية الأقسام', 'Division profitability'], entries: ['القيود', 'Journal entries'], post: ['ترحيل (post)', 'Post'], error: ['حدث خطأ', 'Something went wrong'], language: ['English', 'العربية'], from: ['من', 'From'], to: ['إلى', 'To'], all: ['الكل', 'All'],
+  divisions: ['ربحية الأقسام', 'Division profitability'], entries: ['القيود', 'Journal entries'], service: ['خدمة العملاء', 'Customer service'], tasks: ['المهام', 'Tasks'], employees: ['الموظفون', 'Employees'], admin: ['المستخدمون والأدوار', 'Users & roles'], notifications: ['الإشعارات', 'Notifications'], post: ['ترحيل (post)', 'Post'], error: ['حدث خطأ', 'Something went wrong'], language: ['English', 'العربية'], from: ['من', 'From'], to: ['إلى', 'To'], all: ['الكل', 'All'],
 } as const;
 export type Key = keyof typeof D;
 export const t = (l: Locale, k: Key) => D[k][l === 'ar' ? 0 : 1];
@@ -22,6 +22,6 @@ export const fmtDate = (d: unknown, l: Locale = 'ar') => d ? new Intl.DateTimeFo
 export const STATUS_AR: Record<string, string> = {
   new: 'جديد', awaiting_confirmation: 'بانتظار التأكيد', confirmed: 'مؤكد', preparing: 'قيد التجهيز', ready_for_shipment: 'جاهز للشحن', shipped: 'تم الشحن', delivered: 'تم التسليم', completed: 'مكتمل',
   cancelled: 'ملغي', returned: 'مرتجع', partially_returned: 'مرتجع جزئياً', unpaid: 'غير مدفوع', pending: 'قيد الانتظار', partially_paid: 'مدفوع جزئياً', paid: 'مدفوع', failed: 'فشل', refunded: 'مسترجع', partially_refunded: 'مسترجع جزئياً',
-  open: 'مفتوح', partially_received: 'مستلم جزئياً', received: 'مستلم', requested: 'مطلوب', approved: 'معتمد', rejected: 'مرفوض', in_transit: 'قيد النقل', succeeded: 'ناجح', processed: 'تمت المعالجة', returned_to_origin: 'عاد للمصدر',
+  open: 'مفتوح', in_progress: 'قيد المعالجة', resolved: 'تم الحل', closed: 'مغلق', todo: 'للتنفيذ', doing: 'قيد التنفيذ', done: 'منجز', partially_received: 'مستلم جزئياً', received: 'مستلم', requested: 'مطلوب', approved: 'معتمد', rejected: 'مرفوض', in_transit: 'قيد النقل', succeeded: 'ناجح', processed: 'تمت المعالجة', returned_to_origin: 'عاد للمصدر',
 };
 export const statusLabel = (s: string, l: Locale) => (l === 'ar' ? STATUS_AR[s] ?? s : s.replace(/_/g, ' '));

@@ -1,0 +1,33 @@
+'use client';
+import { useState } from 'react';
+import { api, Async, Badge, Field, FormCard, Table, useApi, useAction, useFields, useL } from '@/lib/client';
+const toggle = (arr: any[], v: any) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+export default function Admin() {
+  const { t, locale } = useL(); const [tab, setTab] = useState<'users' | 'roles' | 'password'>('users');
+  const users = useApi<any>('/api/admin/users'); const roles = useApi<any>('/api/admin/roles'); const a = useAction(() => { users.reload(); roles.reload(); }); const [ok, setOk] = useState<string | null>(null);
+  const run = (fn: () => Promise<any>, msg: string) => { setOk(null); a.run(async () => { await fn(); setOk(msg); }); };
+  const nu = useFields({ email: '', fullName: '', password: '', locale: 'ar' }); const [nr, setNr] = useState<string[]>([]); const [nd, setNd] = useState<number[]>([]); const [nw, setNw] = useState<number[]>([]);
+  const rf = useFields({ code: '', nameAr: '', nameEn: '' }); const [rp, setRp] = useState<string[]>([]); const [rAll, setRAll] = useState(false); const [rid, setRid] = useState<number | undefined>();
+  const pw = useFields({ current: '', next: '' }); const [resetId, setResetId] = useState<number | null>(null); const [resetPw, setResetPw] = useState('');
+  return (<div className="space-y-4"><h1 className="text-2xl font-bold">{t('admin')}</h1>
+    <div className="flex gap-1">{(['users', 'roles', 'password'] as const).map((x) => <button key={x} className={`btn ${tab === x ? '' : 'btn-ghost'}`} onClick={() => setTab(x)}>{x}</button>)}</div>
+    {tab === 'users' && <Async s={users}>{(d) => (<>
+      <FormCard title="New user" busy={a.busy} err={a.err} ok={ok} submit={t('create')} onSubmit={() => run(async () => { await api('/api/admin/users', { body: { ...nu.v, roleCodes: nr, divisionIds: nd, warehouseIds: nw } }); nu.reset(); setNr([]); }, 'User created')}>
+        <Field label={t('email')}><input className="input" type="email" required {...nu.bind('email')} /></Field><Field label={t('name')}><input className="input" required {...nu.bind('fullName')} /></Field>
+        <Field label={t('password') + ' (≥10)'}><input className="input" type="password" minLength={10} required autoComplete="new-password" {...nu.bind('password')} /></Field>
+        <div className="sm:col-span-3 text-sm">Roles: {d.roles.map((r: any) => <label key={r.code} className="me-3 inline-flex gap-1"><input type="checkbox" checked={nr.includes(r.code)} onChange={() => setNr(toggle(nr, r.code))} />{locale === 'ar' ? r.name_ar : r.name_en}</label>)}</div>
+        <div className="sm:col-span-3 text-sm">{t('division')}: {d.divisions.map((x: any) => <label key={x.id} className="me-3 inline-flex gap-1"><input type="checkbox" checked={nd.includes(x.id)} onChange={() => setNd(toggle(nd, x.id))} />{x.code}</label>)}</div>
+        <div className="sm:col-span-3 text-sm">{t('warehouse')}: {d.warehouses.map((x: any) => <label key={x.id} className="me-3 inline-flex gap-1"><input type="checkbox" checked={nw.includes(x.id)} onChange={() => setNw(toggle(nw, x.id))} />{x.code}</label>)}</div></FormCard>
+      <div className="card !p-0"><Table rows={d.users} cols={[{ h: t('name'), r: (u) => u.full_name }, { h: t('email'), r: (u) => u.email }, { h: 'Roles', r: (u) => u.roles.join(', ') }, { h: t('status'), r: (u) => <Badge v={u.active ? 'active' : 'cancelled'} /> },
+        { h: '', r: (u) => <span className="flex gap-1 flex-wrap"><button className="btn btn-ghost" onClick={() => run(() => api('/api/admin/users', { method: 'PATCH', body: { id: u.id, active: !u.active } }), 'Updated')}>{u.active ? 'Deactivate' : 'Activate'}</button>
+          {resetId === u.id ? <><input className="input !w-40" type="password" placeholder="new password" value={resetPw} onChange={(e) => setResetPw(e.target.value)} /><button className="btn" disabled={resetPw.length < 10} onClick={() => run(async () => { await api('/api/admin/users', { method: 'PATCH', body: { id: u.id, password: resetPw } }); setResetId(null); setResetPw(''); }, 'Password reset; sessions revoked')}>OK</button></> : <button className="btn btn-ghost" onClick={() => setResetId(u.id)}>Reset password</button>}</span> }]} /></div></>)}</Async>}
+    {tab === 'roles' && <Async s={roles}>{(d) => (<>
+      <FormCard title={rid ? 'Edit custom role' : 'New custom role'} busy={a.busy} err={a.err} ok={ok} submit={t('save')} onSubmit={() => run(async () => { await api('/api/admin/roles', { body: { id: rid, ...rf.v, allScopes: rAll, perms: rp } }); rf.reset(); setRp([]); setRid(undefined); }, 'Role saved')}>
+        <Field label="Code"><input className="input" required pattern="[a-z][a-z0-9_]{2,30}" disabled={!!rid} {...rf.bind('code')} /></Field><Field label="الاسم (ع)"><input className="input" required {...rf.bind('nameAr')} /></Field><Field label="Name (EN)"><input className="input" required {...rf.bind('nameEn')} /></Field>
+        <label className="text-sm inline-flex gap-1"><input type="checkbox" checked={rAll} onChange={(e) => setRAll(e.target.checked)} />All divisions/warehouses</label>
+        <div className="sm:col-span-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-1 text-sm">{Object.entries(d.permissions).map(([p, desc]) => <label key={p} className="inline-flex gap-1"><input type="checkbox" checked={rp.includes(p)} onChange={() => setRp(toggle(rp, p))} /><span title={String(desc)}>{p}</span></label>)}</div></FormCard>
+      <div className="card !p-0"><Table rows={d.roles} cols={[{ h: 'Code', r: (r) => r.code }, { h: t('name'), r: (r) => (locale === 'ar' ? r.name_ar : r.name_en) }, { h: 'Type', r: (r) => (r.is_system ? 'system (locked)' : 'custom') }, { h: 'Perms', r: (r) => r.perms.length },
+        { h: '', r: (r) => !r.is_system && <span className="flex gap-1"><button className="btn btn-ghost" onClick={() => { setRid(r.id); rf.setAll({ code: r.code, nameAr: r.name_ar, nameEn: r.name_en }); setRp(r.perms); setRAll(r.all_scopes); }}>Edit</button><button className="btn btn-ghost" onClick={() => confirm('Delete role?') && run(() => api('/api/admin/roles', { method: 'DELETE', body: { id: r.id } }), 'Deleted')}>Delete</button></span> }]} /></div></>)}</Async>}
+    {tab === 'password' && <FormCard title="Change my password" busy={a.busy} err={a.err} ok={ok} submit={t('save')} onSubmit={() => run(async () => { await api('/api/admin/users', { method: 'PUT', body: pw.v }); location.href = '/login'; }, 'Changed')}>
+      <Field label="Current"><input className="input" type="password" required autoComplete="current-password" {...pw.bind('current')} /></Field><Field label="New (≥10)"><input className="input" type="password" minLength={10} required autoComplete="new-password" {...pw.bind('next')} /></Field></FormCard>}</div>);
+}

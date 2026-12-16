@@ -69,3 +69,17 @@ export function FormCard({ title, children, onSubmit, busy, err, submit, ok }: {
     <button className="btn btn-gold" disabled={busy}>{submit}</button></form>);
 }
 export const can = (me: { perms: string[] } | null | undefined, p: string) => !!me && (me.perms.includes('*') || me.perms.includes(p));
+
+export type Line = { key: string; opt: string; qty: string; cost: string };
+export const newLine = (): Line => ({ key: Math.random().toString(36).slice(2), opt: '', qty: '', cost: '' });
+/** Multi-line editor: each row is an option (variant / PO line), a quantity and optionally a unit cost. */
+export function Lines({ lines, setLines, options, label, cost, qtyLabel = 'Qty' }: { lines: Line[]; setLines: (l: Line[]) => void; options: Array<{ value: string; label: string }>; label: string; cost?: boolean; qtyLabel?: string }) {
+  const upd = (i: number, k: keyof Line, v: string) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
+  return (<div className="sm:col-span-2 lg:col-span-3 space-y-2">
+    {lines.map((l, i) => (<div key={l.key} className="flex flex-wrap gap-2 items-end">
+      <div className="flex-1 min-w-48"><Field label={`${label} #${i + 1}`}><select className="input" required value={l.opt} onChange={(e) => upd(i, 'opt', e.target.value)}><option value="" />{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></Field></div>
+      <div className="w-28"><Field label={qtyLabel}><input className="input" type="number" min="0" step="any" required value={l.qty} onChange={(e) => upd(i, 'qty', e.target.value)} /></Field></div>
+      {cost && <div className="w-32"><Field label="Unit cost"><input className="input" type="number" min="0" step="any" required value={l.cost} onChange={(e) => upd(i, 'cost', e.target.value)} /></Field></div>}
+      {lines.length > 1 && <button type="button" className="btn btn-ghost" onClick={() => setLines(lines.filter((_, j) => j !== i))} aria-label="remove line">✕</button>}</div>))}
+    <button type="button" className="btn btn-ghost" onClick={() => setLines([...lines, newLine()])}>+ line</button></div>);
+}

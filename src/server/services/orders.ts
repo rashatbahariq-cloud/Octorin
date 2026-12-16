@@ -63,13 +63,13 @@ export async function createOrder(tx: Tx, actor: Actor, raw: unknown) {
   // idempotency: same key / same external id never creates a second order
   if (i.idempotencyKey) {
     const ex = await q1<any>(tx, 'SELECT id, number FROM orders WHERE idempotency_key=$1', [i.idempotencyKey]);
-    if (ex) return { id: ex.id as number, number: ex.number as string, duplicate: true };
+    if (ex) return { id: Number(ex.id), number: ex.number as string, duplicate: true };
   }
   const ch = await q1<any>(tx, 'SELECT * FROM sales_channels WHERE code=$1', [i.channel]);
   if (!ch) throw new AppError('UNKNOWN_CHANNEL', `Unknown channel ${i.channel}`);
   if (i.externalId) {
     const ex = await q1<any>(tx, 'SELECT id, number FROM orders WHERE channel_id=$1 AND external_id=$2', [ch.id, i.externalId]);
-    if (ex) return { id: ex.id as number, number: ex.number as string, duplicate: true };
+    if (ex) return { id: Number(ex.id), number: ex.number as string, duplicate: true };
   }
   if (ch.kind === 'social' && !i.socialAccountId) throw new AppError('SOCIAL_ACCOUNT_REQUIRED', 'Social orders must record the social account');
   if (i.socialAccountId) {
@@ -126,7 +126,7 @@ export async function createOrder(tx: Tx, actor: Actor, raw: unknown) {
       [o.id, l.variantId, l.divisionId, l.qty.toFixed(3), l.price.toFixed(3), l.discount.toFixed(3), l.qty.times(l.price).minus(l.discount).toFixed(3), l.personalization ?? null]);
   await orderEvent(tx, o.id, actor, 'order.created', { channel: i.channel, total: total.toFixed(3) });
   await audit(tx, actor, 'order.create', 'order', o.id, null, { number, total: total.toFixed(3) });
-  return { id: o.id as number, number, duplicate: false };
+  return { id: Number(o.id), number, duplicate: false };
 }
 
 /* ------------------------------ confirmation ------------------------------ */

@@ -13,7 +13,7 @@ export const PERMISSIONS: Record<string, string> = {
   'returns.manage': 'Process returns', 'service.manage': 'Customer service cases',
   'marketing.view': 'View marketing', 'marketing.manage': 'Manage campaigns',
   'tasks.manage': 'Manage tasks', 'settings.manage': 'Manage settings', 'users.manage': 'Manage users & roles',
-  'audit.view': 'View audit log',
+  'audit.view': 'View audit log', 'employees.manage': 'Manage employees',
 };
 const ALL = Object.keys(PERMISSIONS);
 const pick = (...p: string[]) => p;

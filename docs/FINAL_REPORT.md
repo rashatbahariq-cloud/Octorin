@@ -19,14 +19,15 @@ Core (divisions, warehouses, RBAC, users/sessions, audit, settings, currencies, 
 | Returns / refunds (restock, damaged, partial) | DONE+TESTED | DONE (order page form) | E2E: partial return, 25 000 refunded |
 | Marketing (campaigns, manual metrics, ROAS/CPA, spend → books) | DONE+TESTED | DONE (campaign, metrics, ad-spend forms) | forms manually exercised only |
 | Dashboard / reports (KPIs, filters, division P&L, employee performance) | DONE+TESTED | DONE (employee performance has no page) | drill-down = links to lists only |
-| CRM (customers, LTV, classification) | PARTIAL | PARTIAL | profile API exists; segmentation/follow-ups NOT BUILT |
-| Customer service cases, tasks, employees | schema only | NOT BUILT | **no service/API code** |
-| Users/roles admin (custom roles) | schema + 7 system roles | NOT BUILT | roles are seeded; custom roles need SQL |
+| CRM (profile, notes, classification/blocking with reason, follow-up tasks, win-back list) | DONE+TESTED | DONE | no automated campaigns/segments beyond win-back |
+| Customer service cases (lifecycle, resolution required, order timeline) | DONE+TESTED | DONE | |
+| Tasks (assign, notify, overdue job) / Employees (+ performance) | DONE+TESTED | DONE | overdue notifications need the cron endpoint; notifications are in-app only |
+| Users & roles admin (custom roles, anti-escalation, last-owner guard, password reset/change, session revocation) | DONE+TESTED | DONE | |
 | Auth / RBAC / audit | DONE+TESTED | login + nav filtering | |
 | E-commerce API (`/api/v1`) | DONE (E2E-checked) | key management in Settings | |
 | i18n Arabic(RTL, default)/English | — | DONE (UI chrome); product/customer data is as entered | |
 
-## 4. Workflows verified by automated tests (28 Vitest integration tests on real PostgreSQL + 1 Playwright smoke run)
+## 4. Workflows verified by automated tests (37 Vitest integration tests on real PostgreSQL + a 40-check Playwright smoke run)
 * COD: create → confirm (reserve) → ship → deliver → collect → settle; books balanced, AR sub-ledger = control account, inventory ledger consistent.
 * **Concurrency**: 8 concurrent orders for the last unit → exactly 1 confirms; 12 for 5 units → 5; no negative stock. Duplicate order submissions (idempotency key) → 1 order. 5 concurrent duplicate payment webhooks → 1 payment.
 * Online payment: attempt, signed webhook, forged signature, amount mismatch, unsigned event, idempotent replays; stock reserved on payment.
@@ -36,6 +37,8 @@ Core (divisions, warehouses, RBAC, users/sessions, audit, settings, currencies, 
 * Auth: hashing, login, lockout persistence, logout revocation, permission loading. Permission catalogue consistency; role scoping.
 * Dashboard visibility by permission; campaign ROAS.
 * E2E (real browser, production build): login, Arabic RTL default, create order in UI, confirm, stock reserved (5 on hand / 4 available), website API idempotency, invalid API key, all pages render without console errors; desktop + mobile screenshots checked.
+
+Round 3 added: user/role admin, service cases, tasks, employees, CRM, multi-line forms; the E2E now also checks that a sales user is 403 on admin/finance APIs and that cases/blocks enforce their rules. A real bug found: order ids came back from the DB as strings.
 
 Bugs found by these tests and fixed (latest round: finance/inventory/supplier actions lacked server-side permission checks; ledger rounding could make a delivery journal unbalanced and block delivery; missing i18n keys crashed the finance page): lockout counter rolled back with the failed-login transaction; untyped SQL params; missing permission names (`purchasing.pay/receive`); wrong column names in API queries.
 
@@ -54,7 +57,7 @@ See `ARCHITECTURE.md`: one ledger per variant/warehouse/batch, reservations, DB-
 RBAC with division/warehouse scopes, audit log, scrypt, hashed session & API keys, CSRF origin check, lockout, rate limits, security headers, RLS deny-by-default, no secrets in DB, webhook signature verification, append-only ledgers.
 
 ## 9. Known limitations / not done (read this)
-* Still missing (§3): user/role admin UI, customer service cases, tasks, employees (no service code), CRM follow-ups. UI forms are single-line (one product per PO / transfer / count form).
+* Still missing: email/SMS/WhatsApp delivery of notifications, payroll/attendance, automated CRM segments/campaigns, returns for multi-shipment edge cases beyond what tests cover. Adjustment form is single-line (one variant).
 * RLS policies are deny-all; the app's DB role bypasses them, so authorisation is enforced **in application code only**. If you adopt Supabase client-side access, real per-role policies must be written.
 * Page access gating is client-side (APIs are enforced server-side; page shells contain no data). No Next `proxy` middleware yet.
 * Multi-currency: tables for currencies/FX exist but orders/accounting operate in IQD only.

@@ -9,3 +9,5 @@
    * `GET /api/v1/orders/{externalId}`, `POST /api/v1/orders/{externalId}/cancel`.
 5. Online payments: implement/configure the provider mapping in `src/server/services/payments.ts` (`adapters`), then set `PAYMENT_GATEWAY_SECRET` and `PAYMENT_GATEWAY_CHECKOUT_URL` and point the provider's callback to `/api/webhooks/payments/<provider>`. Until then the UI reports the integration as NOT CONFIGURED and staff confirm payments manually.
 6. Schedule `POST /api/jobs/expire-unpaid` every ~10 min with `Authorization: Bearer $CRON_SECRET` (cancels unpaid online orders past `orders.online_reservation_minutes` and releases their stock).
+7. Also schedule `POST /api/jobs/notify-overdue` (same `CRON_SECRET`) every ~15 min to raise in-app notifications for overdue tasks.
+8. After upgrading, re-run `npm run seed` so new permissions (e.g. `employees.manage`) are attached to system roles; custom roles are never touched by the seed.

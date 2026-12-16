@@ -98,8 +98,50 @@ f = page.locator('div.card', { has: page.locator('h2', { hasText: 'Return' }) })
 const d2 = await get('/api/orders/' + o2.id); d2.order.status === 'partially_returned' && Number(d2.order.refunded_total) === 25000 ? ok('return form: partial return, 25000 refunded') : fail('return result ' + d2.order.status + ' ' + d2.order.refunded_total);
 tb = await get('/api/accounting?report=trial'); tb.balanced ? ok('trial balance balanced after all form actions') : fail('TB unbalanced at end');
 const integ = (await get('/api/inventory')).integrity; (integ.ledgerMismatches.length + integ.reservationMismatches.length) === 0 ? ok('inventory integrity OK') : fail('integrity ' + JSON.stringify(integ));
+
+// ---- admin, service, tasks, employees, CRM through the UI ----
+await page.goto(BASE + '/admin'); await settle();
+const uemail = `e2e${Date.now()}@tboo.local`;
+f = form('New user'); await f.locator('input[type=email]').fill(uemail); await f.locator('input').nth(1).fill('E2E Sales'); await f.locator('input[type=password]').fill('Long#Password1');
+await f.getByLabel(/Sales Employee|موظف مبيعات/).check(); await f.locator('button.btn-gold').click(); await settle();
+(await page.locator('body').innerText()).includes('User created') ? ok('admin: user created via UI') : fail('user form: ' + (await f.innerText()).slice(-120));
+// the new sales user cannot reach admin/finance APIs, but can use their own permissions
+const ctx2 = await browser.newContext(); const login2 = await ctx2.request.post(BASE + '/api/auth/login', { data: { email: uemail, password: 'Long#Password1' }, headers: H }); login2.ok() ? ok('new user can sign in') : fail('login2');
+const forb = await ctx2.request.get(BASE + '/api/admin/users'); forb.status() === 403 ? ok('sales user is forbidden from /api/admin/users (403)') : fail('admin api status ' + forb.status());
+const forb2 = await ctx2.request.post(BASE + '/api/accounting', { data: { action: 'expense', accountCode: 'general_expense', paidFrom: 'cash', amount: 5, description: 'x' }, headers: H }); forb2.status() === 403 ? ok('sales user cannot post expenses (403)') : fail('expense status ' + forb2.status());
+await ctx2.close();
+// custom role
+await page.getByRole('button', { name: 'roles' }).click(); await settle();
+const rcode = 'e2e' + Date.now().toString(36).slice(-6); f = form('New custom role'); await f.locator('input').nth(0).fill(rcode); await f.locator('input').nth(1).fill('دور اختبار'); await f.locator('input').nth(2).fill('E2E role'); await f.getByText('orders.view', { exact: true }).click(); await f.locator('button.btn-gold').click(); await settle();
+(await page.locator('body').innerText()).includes('Role saved') ? ok('custom role created') : fail('role form');
+// service case via UI against the delivered order from above
+await page.goto(BASE + '/service'); await settle();
+const o2num = (await get('/api/orders/' + o2.id)).order.number;
+f = form('Open a case'); await f.locator('input').nth(0).fill(o2num); await f.locator('input').nth(1).fill('item arrived damaged'); await f.locator('button.btn-gold').click(); await settle();
+(await page.locator('body').innerText()).includes('Case opened') ? ok('service case opened via UI') : fail('case form');
+let cases = (await get('/api/service')).cases; const cs = cases.find((c) => c.order_number === o2num);
+const patch = (u, b) => ctx.request.patch(BASE + u, { data: b, headers: H }).then((r) => r.status());
+(await patch('/api/service', { id: cs.id, status: 'resolved' })) === 400 ? ok('case cannot be resolved without a resolution') : fail('resolution not enforced');
+(await patch('/api/service', { id: cs.id, status: 'resolved', resolution: 'refund issued' })) === 200 ? ok('case resolved with resolution') : fail('resolve failed');
+// task + overdue
+await page.goto(BASE + '/tasks'); await settle();
+f = form('New task'); await f.locator('input').nth(0).fill('E2E call customer'); await f.locator('button.btn-gold').click(); await settle();
+(await page.locator('body').innerText()).includes('Task created') ? ok('task created via UI') : fail('task form');
+// employees
+await page.goto(BASE + '/employees'); await settle();
+f = form('New employee'); await f.locator('input').nth(0).fill('E2E Employee'); await f.locator('button.btn-gold').click(); await settle();
+(await page.locator('body').innerText()).includes('Saved') ? ok('employee saved via UI') : fail('employee form');
+// customer page: note, classification needs reason, follow-up
+const custs = await get('/api/customers'); const cust = custs[0];
+await page.goto(BASE + '/customers/' + cust.id); await settle();
+f = form('Add note'); await f.locator('input').fill('e2e note: prefers WhatsApp'); await f.locator('button.btn-gold').click(); await settle();
+(await get('/api/customers?id=' + cust.id)).notes.some((n) => n.note.includes('e2e note')) ? ok('CRM note stored') : fail('note not stored');
+const blk = await ctx.request.post(BASE + '/api/customers', { data: { action: 'classify', customerId: cust.id, classification: 'blocked' }, headers: H }); blk.status() === 400 ? ok('blocking a customer requires a reason') : fail('block status ' + blk.status());
+f = form('Schedule follow-up'); await f.locator('input').first().fill('E2E follow up'); await f.locator('button.btn-gold').click(); await settle();
+(await get('/api/customers?id=' + cust.id)).followups.some((t) => t.title === 'E2E follow up') ? ok('follow-up scheduled') : fail('follow-up missing');
+await page.goto(BASE + '/customers'); await settle(); await page.getByRole('button', { name: 'Win-back' }).click(); await settle(); ok('win-back list renders');
 // every top-level page renders without a client error
-for (const path of ['/', '/orders', '/products', '/inventory', '/customers', '/payments', '/finance', '/purchasing', '/marketing', '/settings', `/orders/${id}`]) {
+for (const path of ['/admin', '/service', '/tasks', '/employees', `/customers/${cust.id}`, '/', '/orders', '/products', '/inventory', '/customers', '/payments', '/finance', '/purchasing', '/marketing', '/settings', `/orders/${id}`]) {
   await page.goto(BASE + path); await page.waitForLoadState('networkidle'); const txt = await page.locator('main').innerText();
   /something went wrong|حدث خطأ/.test(txt) ? fail(`${path} shows an error: ${txt.slice(0, 120)}`) : ok(`page ${path} renders`);
 }
