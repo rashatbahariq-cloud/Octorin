@@ -1,0 +1,742 @@
+// ignore_for_file: curly_braces_in_flow_control_structures
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
+import 'common.dart';
+import 'online.dart';
+
+/// A small form dialog: returns the entered values, or null when cancelled. Required fields must be filled.
+class FieldSpec {
+  const FieldSpec(
+    this.key,
+    this.label, {
+    this.number = false,
+    this.required = true,
+  });
+  final String key, label;
+  final bool number, required;
+}
+
+Future<Map<String, String>?> askFields(
+  BuildContext context,
+  String title,
+  List<FieldSpec> fields,
+) {
+  final ctl = {for (final f in fields) f.key: TextEditingController()};
+  return showDialog<Map<String, String>>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(title),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final f in fields)
+              TextField(
+                controller: ctl[f.key],
+                keyboardType: f.number
+                    ? const TextInputType.numberWithOptions(decimal: true)
+                    : TextInputType.text,
+                decoration: InputDecoration(
+                  labelText: f.label + (f.required ? '' : ' (اختياري)'),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final v = {for (final f in fields) f.key: ctl[f.key]!.text.trim()};
+            if (fields.any((f) => f.required && v[f.key]!.isEmpty)) return;
+            Navigator.pop(c, v);
+          },
+          child: const Text('حفظ'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<String?> pickMaster(
+  BuildContext context,
+  String title,
+  List<Map<String, dynamic>> rows,
+) => showDialog<String>(
+  context: context,
+  builder: (c) => SimpleDialog(
+    title: Text(title),
+    children: [
+      if (rows.isEmpty)
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text('لا توجد بيانات محفوظة — اتصل بالإنترنت للمزامنة'),
+        ),
+      for (final r in rows)
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(c, r['id'] as String),
+          child: Text('${r['name_ar']}'),
+        ),
+    ],
+  ),
+);
+
+// ───────────── cheques ─────────────
+class ChequesPage extends StatefulWidget {
+  const ChequesPage({super.key});
+  @override
+  State<ChequesPage> createState() => _ChequesPageState();
+}
+
+class _ChequesPageState extends State<ChequesPage> {
+  int _rev = 0;
+  static const _status = {
+    'pending': 'معلّق',
+    'cleared': 'مصروف',
+    'bounced': 'مرتجع',
+  };
+
+  Future<void> _add(String direction) async {
+    final app = Scope.of(context);
+    final party = await pickMaster(
+      context,
+      direction == 'in' ? 'الزبون' : 'المورد',
+      app.db.list(direction == 'in' ? 'customers' : 'suppliers'),
+    );
+    if (party == null || !mounted) return;
+    final v = await askFields(
+      context,
+      direction == 'in' ? 'شيك مستلم' : 'شيك صادر',
+      const [
+        FieldSpec('chequeNo', 'رقم الشيك'),
+        FieldSpec('bankName', 'المصرف', required: false),
+        FieldSpec('amount', 'المبلغ', number: true),
+        FieldSpec('dueDate', 'تاريخ الاستحقاق (YYYY-MM-DD)'),
+      ],
+    );
+    if (v == null || !mounted) return;
+    final r = await guarded(
+      context,
+      () => app.api.post('/v1/cheques', {
+        'direction': direction,
+        'partyId': party,
+        'chequeNo': v['chequeNo'],
+        if (v['bankName']!.isNotEmpty) 'bankName': v['bankName'],
+        'amount': v['amount'],
+        'dueDate': v['dueDate'],
+        'clientUuid': const Uuid().v4(),
+      }),
+      ok: 'سُجّل الشيك',
+    );
+    if (r != null) setState(() => _rev++);
+  }
+
+  Future<void> _clear(Map<String, dynamic> ch) async {
+    final app = Scope.of(context);
+    final box = await pickMaster(
+      context,
+      'الصندوق / المصرف',
+      app.db.list('cashboxes'),
+    );
+    if (box == null || !mounted) return;
+    final r = await guarded(
+      context,
+      () => app.api.post('/v1/cheques/${ch['id']}/clear', {'cashboxId': box}),
+      ok: 'تم صرف الشيك',
+    );
+    if (r != null) setState(() => _rev++);
+  }
+
+  Future<void> _bounce(Map<String, dynamic> ch) async {
+    final v = await askFields(context, 'ارتجاع الشيك', const [
+      FieldSpec('reason', 'سبب الارتجاع'),
+    ]);
+    if (v == null || !mounted) return;
+    final r = await guarded(
+      context,
+      () => Scope.of(
+        context,
+      ).api.post('/v1/cheques/${ch['id']}/bounce', {'reason': v['reason']}),
+      ok: 'سُجّل الارتجاع وأُعيد الرصيد للطرف',
+    );
+    if (r != null) setState(() => _rev++);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = Scope.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('الشيكات المؤجلة')),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FloatingActionButton.extended(
+            heroTag: 'in',
+            icon: const Icon(Icons.call_received),
+            label: const Text('شيك مستلم'),
+            onPressed: () => _add('in'),
+          ),
+          const SizedBox(height: 8),
+          FloatingActionButton.extended(
+            heroTag: 'out',
+            icon: const Icon(Icons.call_made),
+            label: const Text('شيك صادر'),
+            onPressed: () => _add('out'),
+          ),
+        ],
+      ),
+      body: KeyedSubtree(
+        key: ValueKey(_rev),
+        child: RemoteList(
+          load: () => app.api.getList('/v1/cheques'),
+          empty: 'لا توجد شيكات',
+          itemBuilder: (c, ch, _) => ListTile(
+            leading: Icon(
+              ch['direction'] == 'in' ? Icons.call_received : Icons.call_made,
+            ),
+            title: Text(
+              '${ch['party_name'] ?? ''} — ${fmt(double.parse('${ch['amount']}'))}',
+            ),
+            subtitle: Text(
+              'شيك ${ch['cheque_no']} • استحقاق ${'${ch['due_date']}'.substring(0, 10)} • ${_status[ch['status']]}',
+            ),
+            trailing: ch['status'] == 'pending'
+                ? PopupMenuButton<String>(
+                    onSelected: (v) => v == 'clear' ? _clear(ch) : _bounce(ch),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'clear', child: Text('صرف')),
+                      PopupMenuItem(value: 'bounce', child: Text('ارتجاع')),
+                    ],
+                  )
+                : null,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ───────────── workers (payroll-lite) ─────────────
+class WorkersPage extends StatefulWidget {
+  const WorkersPage({super.key});
+  @override
+  State<WorkersPage> createState() => _WorkersPageState();
+}
+
+class _WorkersPageState extends State<WorkersPage> {
+  int _rev = 0;
+
+  Future<void> _new() async {
+    final v = await askFields(context, 'عامل جديد', const [
+      FieldSpec('code', 'الرمز'),
+      FieldSpec('nameAr', 'الاسم'),
+      FieldSpec('dailyWage', 'الأجر اليومي', number: true),
+    ]);
+    if (v == null || !mounted) return;
+    final r = await guarded(
+      context,
+      () => Scope.of(context).api.post('/v1/workers', {
+        'code': v['code'],
+        'nameAr': v['nameAr'],
+        'dailyWage': v['dailyWage'],
+      }),
+      ok: 'أُضيف العامل',
+    );
+    if (r != null) setState(() => _rev++);
+  }
+
+  Future<void> _entry(Map<String, dynamic> w, String kind) async {
+    final app = Scope.of(context);
+    Map<String, String>? v;
+    String? box;
+    if (kind == 'attendance') {
+      v = await askFields(context, 'تسجيل حضور — ${w['name_ar']}', const [
+        FieldSpec('days', 'عدد الأيام', number: true),
+      ]);
+    } else {
+      box = await pickMaster(context, 'الصندوق', app.db.list('cashboxes'));
+      if (box == null || !mounted) return;
+      v = kind == 'advance'
+          ? await askFields(context, 'سلفة — ${w['name_ar']}', const [
+              FieldSpec('amount', 'المبلغ', number: true),
+            ])
+          : await askFields(context, 'صرف أجور — ${w['name_ar']}', const [
+              FieldSpec('amount', 'المبلغ النقدي', number: true),
+              FieldSpec(
+                'recoverAdvance',
+                'استرداد من السلف',
+                number: true,
+                required: false,
+              ),
+            ]);
+    }
+    if (v == null || !mounted) return;
+    final body = <String, dynamic>{
+      'kind': kind,
+      'clientUuid': const Uuid().v4(),
+    };
+    if (kind == 'attendance') body['days'] = double.parse(v['days']!);
+    if (v['amount'] != null) body['amount'] = v['amount'];
+    if ((v['recoverAdvance'] ?? '').isNotEmpty)
+      body['recoverAdvance'] = v['recoverAdvance'];
+    if (box != null) body['cashboxId'] = box;
+    final r = await guarded(
+      context,
+      () => app.api.post('/v1/workers/${w['id']}/entries', body),
+      ok: 'سُجّل',
+    );
+    if (r != null) setState(() => _rev++);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = Scope.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('العمال والأجور')),
+      floatingActionButton: FloatingActionButton.extended(
+        icon: const Icon(Icons.person_add),
+        label: const Text('عامل جديد'),
+        onPressed: _new,
+      ),
+      body: KeyedSubtree(
+        key: ValueKey(_rev),
+        child: RemoteList(
+          load: () => app.api.getList('/v1/workers'),
+          empty: 'لا يوجد عمال',
+          itemBuilder: (c, w, _) => ExpansionTile(
+            title: Text('${w['name_ar']}'),
+            subtitle: Text(
+              'مستحق له: ${fmt(double.parse('${w['wagesDue']}'))} • سلف عليه: ${fmt(double.parse('${w['advancesOutstanding']}'))}',
+            ),
+            children: [
+              Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => _entry(w, 'attendance'),
+                    child: const Text('حضور'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _entry(w, 'advance'),
+                    child: const Text('سلفة'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _entry(w, 'payment'),
+                    child: const Text('صرف أجور'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ───────────── equipment ─────────────
+class EquipmentPage extends StatefulWidget {
+  const EquipmentPage({super.key});
+  @override
+  State<EquipmentPage> createState() => _EquipmentPageState();
+}
+
+class _EquipmentPageState extends State<EquipmentPage> {
+  int _rev = 0;
+  Future<void> _new() async {
+    final v = await askFields(context, 'معدة جديدة', const [
+      FieldSpec('code', 'الرمز'),
+      FieldSpec('nameAr', 'الاسم'),
+    ]);
+    if (v == null || !mounted) return;
+    final r = await guarded(
+      context,
+      () => Scope.of(
+        context,
+      ).api.post('/v1/equipment', {'code': v['code'], 'nameAr': v['nameAr']}),
+      ok: 'أُضيفت المعدة',
+    );
+    if (r != null) setState(() => _rev++);
+  }
+
+  Future<void> _log(Map<String, dynamic> e, String kind) async {
+    final app = Scope.of(context);
+    final v = await askFields(
+      context,
+      kind == 'breakdown'
+          ? 'عطل — ${e['name_ar']}'
+          : 'صيانة وقائية — ${e['name_ar']}',
+      const [
+        FieldSpec('hours', 'مدة التوقف بالساعات', number: true),
+        FieldSpec('cost', 'التكلفة', number: true, required: false),
+        FieldSpec('notes', 'ملاحظات', required: false),
+      ],
+    );
+    if (v == null || !mounted) return;
+    String? box;
+    final cost = double.tryParse(v['cost'] ?? '') ?? 0;
+    if (cost > 0) {
+      box = await pickMaster(
+        context,
+        'الصندوق الذي دُفعت منه',
+        app.db.list('cashboxes'),
+      );
+      if (box == null || !mounted) return;
+    }
+    final end = DateTime.now().toUtc();
+    final start = end.subtract(
+      Duration(minutes: (double.parse(v['hours']!) * 60).round()),
+    );
+    final r = await guarded(
+      context,
+      () => app.api.post('/v1/equipment/${e['id']}/maintenance', {
+        'kind': kind,
+        'startedAt': start.toIso8601String(),
+        'endedAt': end.toIso8601String(),
+        if (cost > 0) 'cost': v['cost'],
+        if (box != null) 'cashboxId': box,
+        if ((v['notes'] ?? '').isNotEmpty) 'notes': v['notes'],
+        'clientUuid': const Uuid().v4(),
+      }),
+      ok: 'سُجّل',
+    );
+    if (r != null) setState(() => _rev++);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = Scope.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('المعدات والصيانة')),
+      floatingActionButton: FloatingActionButton.extended(
+        icon: const Icon(Icons.add),
+        label: const Text('معدة'),
+        onPressed: _new,
+      ),
+      body: KeyedSubtree(
+        key: ValueKey(_rev),
+        child: RemoteList(
+          load: () => app.api.getList('/v1/equipment'),
+          empty: 'لا توجد معدات',
+          itemBuilder: (c, e, _) => ExpansionTile(
+            leading: const Icon(Icons.precision_manufacturing),
+            title: Text('${e['name_ar']}'),
+            subtitle: Text(
+              'توقف: ${e['downtime_hours']} ساعة • صيانة: ${fmt(double.parse('${e['maintenance_cost']}'))} • ${e['events']} حدث',
+            ),
+            children: [
+              Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => _log(e, 'breakdown'),
+                    child: const Text('تسجيل عطل'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _log(e, 'preventive'),
+                    child: const Text('صيانة وقائية'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ───────────── reports ─────────────
+class ReportsPage extends StatelessWidget {
+  const ReportsPage({super.key});
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 3,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('التقارير'),
+        bottom: const TabBar(
+          tabs: [
+            Tab(text: 'أعمار الذمم'),
+            Tab(text: 'ذمم الموردين'),
+            Tab(text: 'ربحية الأصناف'),
+          ],
+        ),
+      ),
+      body: const TabBarView(
+        children: [
+          _AgingTab(path: '/v1/reports/ar-aging'),
+          _AgingTab(path: '/v1/reports/ap-aging'),
+          _ProfitTab(),
+        ],
+      ),
+    ),
+  );
+}
+
+class _AgingTab extends StatelessWidget {
+  const _AgingTab({required this.path});
+  final String path;
+  @override
+  Widget build(BuildContext context) {
+    final app = Scope.of(context);
+    return FutureBuilder<Map<String, dynamic>>(
+      future: app.api.get(path),
+      builder: (c, s) {
+        if (s.connectionState != ConnectionState.done)
+          return const Center(child: CircularProgressIndicator());
+        if (s.hasError)
+          return const Center(
+            child: Text('تعذر تحميل التقرير — يلزم اتصال بالخادم'),
+          );
+        final d = s.data!;
+        final rows = (d['rows'] as List).cast<Map>();
+        num n(Object? v) => double.parse('$v');
+        return ListView(
+          children: [
+            ListTile(
+              title: const Text('الإجمالي'),
+              trailing: Text(
+                fmt(n(d['grandTotal'])),
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            for (final r in rows)
+              ExpansionTile(
+                title: Text('${r['partyName']}'),
+                trailing: Text(fmt(n(r['total']))),
+                children: [
+                  ListTile(
+                    dense: true,
+                    title: Text(
+                      'غير مستحق: ${fmt(n(r['current']))}   1–30: ${fmt(n(r['d1_30']))}   31–60: ${fmt(n(r['d31_60']))}   61–90: ${fmt(n(r['d61_90']))}   +90: ${fmt(n(r['d90_plus']))}',
+                    ),
+                  ),
+                ],
+              ),
+            if (rows.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('لا توجد ذمم مفتوحة')),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ProfitTab extends StatelessWidget {
+  const _ProfitTab();
+  @override
+  Widget build(BuildContext context) {
+    final app = Scope.of(context);
+    return RemoteList(
+      load: () => app.api.getList('/v1/reports/item-profit'),
+      empty: 'لا توجد مبيعات',
+      itemBuilder: (c, r, _) => ListTile(
+        title: Text('${r['name']}'),
+        subtitle: Text(
+          'كمية ${fmt(double.parse('${r['qty']}'))} • إيراد ${fmt(double.parse('${r['revenue']}'))} • تكلفة ${fmt(double.parse('${r['cogs']}'))}',
+        ),
+        trailing: Text(
+          '${fmt(double.parse('${r['grossProfit']}'))}${r['marginPct'] != null ? '\n${r['marginPct']}٪' : ''}',
+          textAlign: TextAlign.center,
+        ),
+      ),
+    );
+  }
+}
+
+// ───────────── money tools: currency exchange + customer refund ─────────────
+class MoneyToolsPage extends StatelessWidget {
+  const MoneyToolsPage({super.key});
+
+  Future<void> _exchange(BuildContext context) async {
+    final app = Scope.of(context);
+    final boxes = app.db.list('cashboxes');
+    final from = await pickMaster(context, 'من صندوق (يُنقص)', boxes);
+    if (from == null || !context.mounted) return;
+    final to = await pickMaster(
+      context,
+      'إلى صندوق (يزيد)',
+      boxes.where((b) => b['id'] != from).toList(),
+    );
+    if (to == null || !context.mounted) return;
+    final v = await askFields(context, 'مصارفة عملة', const [
+      FieldSpec('fromAmount', 'المبلغ الخارج', number: true),
+      FieldSpec('toAmount', 'المبلغ الداخل', number: true),
+      FieldSpec(
+        'fromRate',
+        'سعر الصرف للعملة الخارجة (إن لم يكن مسجلاً)',
+        number: true,
+        required: false,
+      ),
+    ]);
+    if (v == null || !context.mounted) return;
+    final r = await guarded(
+      context,
+      () => app.api.post('/v1/cash/exchange', {
+        'fromCashboxId': from,
+        'toCashboxId': to,
+        'fromAmount': v['fromAmount'],
+        'toAmount': v['toAmount'],
+        if ((v['fromRate'] ?? '').isNotEmpty) 'fromRate': v['fromRate'],
+        'clientUuid': const Uuid().v4(),
+      }),
+    );
+    if (r != null && context.mounted)
+      snack(
+        context,
+        'تمت المصارفة — فرق الصرف المسجّل: ${fmt(double.parse('${r['fx_difference']}'))}',
+      );
+  }
+
+  Future<void> _refund(BuildContext context) async {
+    final app = Scope.of(context);
+    final cust = await pickMaster(context, 'الزبون', app.db.list('customers'));
+    if (cust == null || !context.mounted) return;
+    final box = await pickMaster(context, 'الصندوق', app.db.list('cashboxes'));
+    if (box == null || !context.mounted) return;
+    final v = await askFields(context, 'استرداد نقدي لزبون', const [
+      FieldSpec('amount', 'المبلغ', number: true),
+      FieldSpec('reason', 'السبب'),
+    ]);
+    if (v == null || !context.mounted) return;
+    await guarded(
+      context,
+      () => app.api.post('/v1/refunds', {
+        'customerId': cust,
+        'cashboxId': box,
+        'amount': v['amount'],
+        'reason': v['reason'],
+        'clientUuid': const Uuid().v4(),
+      }),
+      ok: 'تم الاسترداد',
+    );
+  }
+
+  Future<void> _applyAdvance(BuildContext context) async {
+    final app = Scope.of(context);
+    final v = await askFields(context, 'تطبيق عربون على مستند', const [
+      FieldSpec('docId', 'معرّف المستند (من تفاصيل الفاتورة/الشراء)'),
+      FieldSpec('amount', 'المبلغ', number: true),
+    ]);
+    if (v == null || !context.mounted) return;
+    final sale = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('نوع المستند'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('أمر شراء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('فاتورة بيع'),
+          ),
+        ],
+      ),
+    );
+    if (sale == null || !context.mounted) return;
+    await guarded(
+      context,
+      () => app.api.post('/v1/advances/apply', {
+        'docType': sale ? 'sales_invoice' : 'purchase',
+        'docId': v['docId'],
+        'amount': v['amount'],
+      }),
+      ok: 'طُبّق العربون',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('أدوات مالية')),
+    body: ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.currency_exchange),
+            title: const Text('مصارفة بين صندوقين بعملتين'),
+            subtitle: const Text('يسجّل ربح/خسارة فرق الصرف تلقائياً'),
+            onTap: () => _exchange(context),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.undo),
+            title: const Text('استرداد نقدي لزبون'),
+            subtitle: const Text('فقط من رصيده الدائن (مرتجع أو عربون)'),
+            onTap: () => _refund(context),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.savings),
+            title: const Text('تطبيق عربون على فاتورة/شراء'),
+            onTap: () => _applyAdvance(context),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+// ───────────── weighing helpers ─────────────
+/// Asks for an optional quality deduction (moisture / impurities) just before a weight ticket is approved.
+Future<Map<String, String>?> askDeduction(BuildContext context) async {
+  final pct = TextEditingController(), reason = TextEditingController();
+  return showDialog<Map<String, String>>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('اعتماد التذكرة'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'خصم الجودة (رطوبة/شوائب) يُنقص الوزن المحاسب عليه دون تغيير الصافي المقاس.',
+          ),
+          TextField(
+            controller: pct,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'نسبة الخصم ٪ (اتركه فارغاً لعدم الخصم)',
+            ),
+          ),
+          TextField(
+            controller: reason,
+            decoration: const InputDecoration(labelText: 'سبب الخصم'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final p = double.tryParse(pct.text.trim());
+            if (pct.text.trim().isNotEmpty && (p == null || p < 0 || p >= 100))
+              return;
+            if ((p ?? 0) > 0 && reason.text.trim().length < 3) return;
+            Navigator.pop(c, {
+              if ((p ?? 0) > 0) 'deductionPct': pct.text.trim(),
+              if ((p ?? 0) > 0) 'deductionReason': reason.text.trim(),
+            });
+          },
+          child: const Text('اعتماد'),
+        ),
+      ],
+    ),
+  );
+}
+
+typedef BytesSharer = Future<void> Function(Uint8List bytes, String filename);

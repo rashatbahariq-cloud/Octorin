@@ -22,13 +22,17 @@ async function getBrowser(): Promise<Browser> {
 export async function closeBrowser() { if (browser) { await browser.close(); browser = null; } }
 
 /** HTML (fully self-contained, no network) -> A4 PDF. */
-export async function htmlToPdf(html: string): Promise<Buffer> {
+export async function htmlToPdf(html: string, opts: { widthMm?: number } = {}): Promise<Buffer> {
   const b = await getBrowser();
   const ctx = await b.newContext({ javaScriptEnabled: false, offline: true });
   try {
     const page = await ctx.newPage();
     await page.setContent(html, { waitUntil: 'load' });
     await page.evaluate(() => (document as any).fonts.ready).catch(() => {});
+    if (opts.widthMm) {   // thermal roll: fixed width, height fitted to the content
+      const h = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
+      return Buffer.from(await page.pdf({ width: `${opts.widthMm}mm`, height: `${Math.ceil(h * 0.2646) + 6}mm`, printBackground: true, margin: { top: '2mm', bottom: '2mm', left: '2mm', right: '2mm' } }));
+    }
     return Buffer.from(await page.pdf({ format: 'A4', printBackground: true, margin: { top: '12mm', bottom: '12mm', left: '10mm', right: '10mm' } }));
   } finally { await ctx.close(); }
 }

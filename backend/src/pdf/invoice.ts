@@ -4,6 +4,7 @@ import { amountInWords } from '../domain/arabic-words.js';
 import { loadDocument } from '../storage.js';
 import { embeddedFontCss, esc, htmlToPdf } from './render.js';
 import { notFound } from '../errors.js';
+import { invoiceTlv, qrSvg } from './qr.js';
 
 const nf = (v: string | number, minor: number) => new Intl.NumberFormat('en-US', { minimumFractionDigits: minor, maximumFractionDigits: minor }).format(Number(v));
 const dataUri = (mime: string, b: Buffer) => `data:${mime};base64,${b.toString('base64')}`;
@@ -28,6 +29,12 @@ export async function renderSalesInvoicePdf(c: PoolClient, invoiceId: string): P
     if (w) weightRow = `<div class="box"><b>تذكرة الوزن:</b> ${esc(w.number)} — الآلية: ${esc(w.vehicle_plate)} — القائم: ${nf(w.gross_kg, 2)} كغم، الفارغ: ${nf(w.tare_kg, 2)} كغم، <b>الصافي: ${nf(w.net_kg, 2)} كغم</b></div>`;
     if (inv.scale_image_document_id) { try { const f = await loadDocument(c, inv.scale_image_document_id); scale = `<div class="box"><b>صورة الميزان:</b><br/><img class="scale" src="${dataUri(f.mime, f.buf)}"/></div>`; } catch { /* ignore */ } }
   }
+  // e-invoice summary QR (ZATCA phase-1 TLV layout) — printed only when the seller has a tax number; it is NOT a clearance / phase-2 submission
+  let qr = '';
+  if (st.tax_number && inv.status === 'posted') {
+    const ts = new Date(inv.posted_at ?? inv.doc_date).toISOString();
+    qr = `<div class="qr">${await qrSvg(invoiceTlv({ seller: st.legal_name || tenant.name_ar, vatNumber: st.tax_number, timestampIso: ts, total: D(inv.total).toFixed(minor), vat: D(inv.tax_total).toFixed(minor) }))}<div class="muted">رمز الفاتورة</div></div>`;
+  }
   const title = inv.kind === 'return' ? 'مرتجع مبيعات' : 'فاتورة مبيعات';
   const outstanding = D(inv.total).minus(paid);
   const rows = items.map((it, i) => `<tr><td>${i + 1}</td><td class="r">${esc(it.name_ar)}</td><td>${esc(it.unit_name)}</td><td>${nf(it.qty, 3)}</td><td>${nf(it.unit_price, minor)}</td><td>${nf(it.discount_amount, minor)}</td><td>${nf(it.line_total, minor)}</td></tr>`).join('');
@@ -41,7 +48,7 @@ table{width:100%;border-collapse:collapse;margin:8px 0} th,td{border:1px solid #
 .tot{width:55%;margin-inline-start:0} .tot td{text-align:right} .tot td:last-child{text-align:left;font-weight:700;direction:ltr}
 .box{border:1px solid #bbb;padding:6px 8px;margin:8px 0;border-radius:4px} .scale{max-height:150px;margin-top:4px}
 .words{font-weight:700;margin:8px 0} .foot{margin-top:18px;border-top:1px solid #999;padding-top:6px;font-size:10.5px;color:#444;display:flex;justify-content:space-between}
-.sign{display:flex;justify-content:space-between;margin-top:30px} .sign div{width:30%;text-align:center;border-top:1px solid #333;padding-top:4px}
+.qr{float:left;text-align:center;margin:6px 0 0 6px} .sign{display:flex;justify-content:space-between;margin-top:30px} .sign div{width:30%;text-align:center;border-top:1px solid #333;padding-top:4px}
 </style></head><body>
 <div class="head"><div>${logo}</div><div style="text-align:left"><h1>${esc(st.legal_name || tenant.name_ar)}</h1>
 <div class="muted">${esc(st.address ?? '')} ${st.phone ? ' — ' + esc(st.phone) : ''}</div>${st.tax_number ? `<div class="muted">الرقم الضريبي: ${esc(st.tax_number)}</div>` : ''}${tpl?.header_text ? `<div class="muted">${esc(tpl.header_text)}</div>` : ''}</div></div>
@@ -52,7 +59,7 @@ table{width:100%;border-collapse:collapse;margin:8px 0} th,td{border:1px solid #
 <table class="tot"><tr><td>المجموع</td><td>${nf(inv.subtotal, minor)}</td></tr><tr><td>الخصم</td><td>${nf(inv.discount_total, minor)}</td></tr><tr><td>الضريبة</td><td>${nf(inv.tax_total, minor)}</td></tr>
 <tr><td>الإجمالي النهائي</td><td>${nf(inv.total, minor)} ${esc(inv.symbol ?? inv.currency)}</td></tr><tr><td>المدفوع</td><td>${nf(paid.toString(), minor)}</td></tr><tr><td>المتبقي (آجل)</td><td>${nf(outstanding.toString(), minor)}</td></tr></table>
 <div class="words">${esc(amountInWords(D(inv.total).toFixed(minor), inv.currency_name, minor))}</div>
-${weightRow}${scale}${inv.notes ? `<div class="box"><b>ملاحظات:</b> ${esc(inv.notes)}</div>` : ''}
+${qr}${weightRow}${scale}${inv.notes ? `<div class="box"><b>ملاحظات:</b> ${esc(inv.notes)}</div>` : ''}
 <div class="sign"><div>المستلم</div><div>المحاسب</div><div>المدير</div></div>
 <div class="foot"><span>${esc(tpl?.footer_text ?? '')}</span><span>صدر عبر منصة SAAS BY OCTORIN — ${esc(inv.status === 'voided' ? 'مستند ملغى' : '')}</span></div>
 </body></html>`;

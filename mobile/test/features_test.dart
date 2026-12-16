@@ -109,6 +109,15 @@ void main() {
 
     await t.tap(find.text('اعتماد التذكرة'));
     await t.pumpAndSettle();
+    // the deduction dialog: a percentage without a reason is refused on the device; no deduction needs nothing
+    await t.enterText(find.widgetWithText(TextField, 'نسبة الخصم ٪ (اتركه فارغاً لعدم الخصم)'), '5');
+    await t.tap(find.text('اعتماد').last);
+    await t.pumpAndSettle();
+    expect(api.bodies.containsKey('POST /v1/weights/wt1/approve'), isFalse);
+    await t.enterText(find.widgetWithText(TextField, 'سبب الخصم'), 'رطوبة');
+    await t.tap(find.text('اعتماد').last);
+    await t.pumpAndSettle();
+    expect(api.bodies['POST /v1/weights/wt1/approve']!.first, {'deductionPct': '5', 'deductionReason': 'رطوبة'});
     expect(find.textContaining('الصافي: 8,200 كغم'), findsOneWidget);
   });
 

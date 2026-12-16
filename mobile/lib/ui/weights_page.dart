@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import 'common.dart';
 import 'online.dart';
+import 'ops_pages.dart';
+import 'sales_page.dart' show defaultPdfSharer, PdfSharer;
 
 const _opAr = {'purchase': 'شراء', 'sale': 'بيع', 'transfer': 'تحويل', 'production': 'إنتاج', 'other': 'أخرى'};
 
@@ -110,8 +112,9 @@ class _NewWeightPageState extends State<NewWeightPage> {
 /// One weighing ticket: photograph the scale display (stage by stage), the phone reads the digits (ML Kit), the OPERATOR reviews
 /// every reading, and only then can the ticket be approved. Gross/tare/net are computed by the SERVER.
 class WeightDetailPage extends StatefulWidget {
-  const WeightDetailPage({super.key, required this.id});
+  const WeightDetailPage({super.key, required this.id, this.sharer = defaultPdfSharer});
   final String id;
+  final PdfSharer sharer;
   @override
   State<WeightDetailPage> createState() => _WeightDetailPageState();
 }
@@ -178,7 +181,9 @@ class _WeightDetailPageState extends State<WeightDetailPage> {
 
   Future<void> _approve() async {
     final app = Scope.of(context);
-    final ok = await guarded(context, () => app.api.post('/v1/weights/${widget.id}/approve', {}), ok: 'اعتُمدت التذكرة — الصافي محسوب من الخادم');
+    final q = await askDeduction(context);
+    if (q == null || !mounted) return;
+    final ok = await guarded(context, () => app.api.post('/v1/weights/${widget.id}/approve', q), ok: 'اعتُمدت التذكرة — الصافي محسوب من الخادم');
     if (ok != null) await _load();
   }
 
@@ -196,7 +201,17 @@ class _WeightDetailPageState extends State<WeightDetailPage> {
               if (w['status'] == 'approved')
                 Card(
                   color: Colors.green.shade50,
-                  child: Padding(padding: const EdgeInsets.all(12), child: Text('قائم: ${_kg(w['gross_kg'])} كغم\nفارغ: ${_kg(w['tare_kg'])} كغم\nالصافي: ${_kg(w['net_kg'])} كغم')),
+                  child: Padding(padding: const EdgeInsets.all(12), child: Text('قائم: ${_kg(w['gross_kg'])} كغم\nفارغ: ${_kg(w['tare_kg'])} كغم\nالصافي: ${_kg(w['net_kg'])} كغم${double.parse('${w['deduction_pct'] ?? 0}') > 0 ? '\nخصم جودة ${w['deduction_pct']}٪ (${w['deduction_reason']})\nالمحاسب عليه: ${_kg(w['payable_kg'])} كغم' : ''}')),
+                ),
+              if (w['status'] == 'approved')
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.print),
+                  label: const Text('طباعة / مشاركة التذكرة (80 ملم)'),
+                  onPressed: () async {
+                    final app = Scope.of(context);
+                    final b = await guarded(context, () => app.api.getBytes('/v1/weights/${widget.id}/ticket'));
+                    if (b != null) await widget.sharer(Uint8List.fromList(b), '${w['number']}.pdf');
+                  },
                 ),
               for (final stage in ['first', 'second']) _stageCard(w, stage),
               if (_readings.length == 2 && _readings.every((r) => r['approved_value_kg'] != null) && !['approved', 'voided'].contains(w['status']))

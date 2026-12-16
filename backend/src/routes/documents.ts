@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { tenantRoute, dbAudit } from '../core/http.js';
 import { uuid } from '../domain/docs.js';
+import { renderWeightTicketPdf } from '../pdf/ticket.js';
 import { renderSalesInvoicePdf } from '../pdf/invoice.js';
 import { sniffImage, storeDocument } from '../storage.js';
 import { closeBrowser } from '../pdf/render.js';
@@ -19,6 +20,14 @@ export function documentRoutes(app: FastifyInstance) {
     await ctx.c.query('UPDATE tenant_settings SET logo_document_id=$1, updated_at=now()', [doc.id]);
     await ctx.audit('settings.logo', 'document', doc.id, null, { sha256: doc.sha256 });
     return { documentId: doc.id };
+  });
+
+  tenantRoute(app, 'GET', '/v1/weights/:id/ticket', { perm: 'weights.view' }, async (ctx, req, reply) => {
+    const { id } = z.object({ id: uuid }).parse(req.params);
+    const { pdf, number } = await renderWeightTicketPdf(ctx.c, id);
+    await dbAudit(ctx.tenantId, { type: ctx.mode === 'support' ? 'support' : 'user', id: ctx.userId }, 'weight.ticket', { weightId: id }, req.ip);
+    reply.header('content-type', 'application/pdf').header('content-disposition', `inline; filename="${number}.pdf"`).header('cache-control', 'private, no-store');
+    return reply.send(pdf) as any;
   });
 
   tenantRoute(app, 'GET', '/v1/sales/:id/pdf', { perm: 'sales.view' }, async (ctx, req, reply) => {

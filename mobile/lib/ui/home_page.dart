@@ -9,6 +9,7 @@ import 'production_page.dart';
 import 'purchases_page.dart';
 import 'weights_page.dart';
 import 'sync_page.dart';
+import 'ops_pages.dart';
 import 'voice_page.dart';
 
 class HomePage extends StatelessWidget {
@@ -55,6 +56,11 @@ class HomePage extends StatelessWidget {
         _tile(context, Icons.account_balance_wallet, 'الصندوق وتسليم الوردية', const CashShiftsPage()),
         _tile(context, Icons.person, 'الزبائن وكشف الحساب', const PartiesPage(customers: true)),
         _tile(context, Icons.local_shipping, 'الموردون وكشف الحساب', const PartiesPage(customers: false)),
+        _tile(context, Icons.event_note, 'الشيكات المؤجلة', const ChequesPage()),
+        _tile(context, Icons.currency_exchange, 'مصارفة / استرداد / عربون', const MoneyToolsPage()),
+        _tile(context, Icons.groups, 'العمال والأجور', const WorkersPage()),
+        _tile(context, Icons.build, 'المعدات والصيانة', const EquipmentPage()),
+        _tile(context, Icons.bar_chart, 'التقارير (أعمار الذمم / الربحية)', const ReportsPage()),
         _tile(context, Icons.mic, 'إدخال صوتي/نصي', const VoicePage()),
         _tile(context, Icons.sync, 'مركز المزامنة', const SyncPage()),
       ]),
