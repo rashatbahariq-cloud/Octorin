@@ -7,7 +7,7 @@ Nothing here was sent to any video service and no credits were spent.
 
 | Path | Purpose |
 |---|---|
-| `references/` | The 6 photos you supplied, renamed `ref01`–`ref06` |
+| `references/` | The 5 photos used (father + four children), `ref01`–`ref05` |
 | `01_identity_sheets.md` | Reference inventory + identity lock sheet for each person |
 | `02_storyboard_and_prompts.md` | 6-shot storyboard with ready-to-paste prompts, keyframe prompts, negative prompts |
 | `03_generation_workflow.md` | Step-by-step workflow for free-tier services, with what I could not verify |
@@ -19,13 +19,11 @@ Nothing here was sent to any video service and no credits were spent.
 
 ## Questions I need answered before generating (they change the shots)
 
-1. **Who is in photo 6** (bearded man in mustard sweater + woman in black/white hijab at a birthday party)?
-   Are they family who should appear in the film? I did not assume. A small child is also partly visible at the left edge — I treat that child as *not* a subject and the crop excludes them.
-2. **Who are the children?** I count four child photos: a girl in a floral prayer garment (ref02) and three boys (ref03, ref04, ref05).
-   Your Shot 06 says "both children". Should all four appear, or only two? Which two?
-3. **Names/relationships** for the people other than the father (only used for file naming and shot notes, not sent anywhere).
-4. **Is this a memorial tribute?** I am assuming yes and keeping the tone quiet and reverent. Tell me if I should change it.
-5. **Delivery**: the brief says 40–55 s. At that length the six shots below total ~38–52 s; I used the upper ranges.
+Settled: **all four children appear** (girl ref02, boys ref03/04/05). **ref06 (birthday photo) is not family and is not used**; I removed it from the project.
+
+1. **Names/relationships** of the four children (only used for file naming and shot notes, not sent anywhere).
+2. **Is this a memorial tribute?** I am assuming yes and keeping the tone quiet and reverent. Tell me if I should change it.
+3. **Delivery**: the brief says 40–55 s. At that length the six shots below total ~38–52 s; I used the upper ranges.
 
 ## Things I will not do (per your brief)
 

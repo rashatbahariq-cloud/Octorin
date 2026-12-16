@@ -26,4 +26,4 @@ Fill in per shot and per take. A shot passes only if every line is **Yes**. Othe
 - [ ] Audio level respectful; no clipping
 - [ ] 1920×1080, 24 fps, H.264, AAC
 - [ ] Final embrace is the emotional peak; ends on the wide family shot
-- [ ] All people shown were confirmed by you and are comfortable being shown
+- [ ] Only the father and the four children appear

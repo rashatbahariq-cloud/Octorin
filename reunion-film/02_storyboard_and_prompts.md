@@ -35,8 +35,8 @@ Attach the listed keyframes as reference images in every generation. Where a ser
 - Keep camera movement minimal; walking toward camera is the riskiest move for identity, so generate 3+ takes.
 
 ### SHOT 03 — The Family Appears (7 s)
-- Refs: confirmed children keyframes (and ADULTS-? only if you confirm them), `K-GARDEN-wide`
-- Prompt: *Medium-wide shot. A small group of children stand together in a peaceful white-flowered garden at golden hour. They look up and notice someone off-screen, expressions soft and hopeful, subtle and not exaggerated. They begin to walk gently forward. Natural movement, realistic clothing, no running.* (Describe each child in a few words matching 01_identity_sheets.md.)
+- Refs: all four children keyframes, `K-GARDEN-wide`
+- Prompt: *Medium-wide shot. Four children (a small girl in a white floral prayer garment and three boys of different ages) stand together in a peaceful white-flowered garden at golden hour. They look up and notice someone off-screen, expressions soft and hopeful, subtle and not exaggerated. They begin to walk gently forward. Natural movement, realistic clothing, no running.* (Describe each child in a few words matching 01_identity_sheets.md.)
 
 ### SHOT 04 — The Father Opens His Arms (6 s)
 - Refs: `K-FATHER-white`
@@ -45,12 +45,12 @@ Attach the listed keyframes as reference images in every generation. Where a ser
 ### SHOT 05 — The Children Approach (6 s)
 - Refs: `K-FATHER-white` + children keyframes
 - Prompt: *Medium-wide shot from slightly behind the man's shoulder. Children walk quickly but naturally toward him across the garden path. He bends slightly to welcome them. No running blur, no sliding, no floating. Consistent faces and clothing.*
-- If the model fails with 4 children, split into two shots (older boys / younger two) and join in the edit.
+- If the model fails with 4 children, split into two shots (the two older boys / the girl and youngest boy) and join in the edit.
 
 ### SHOT 06 — The Family Embrace (9 s)
 - Refs: `K-FAMILY` composite if available.
 - Prompt: *The man in the white Iraqi dishdasha kneels slightly and gently embraces the children, arms around their shoulders, children's arms around him. Quiet, tender, natural contact. Slow cinematic orbit/dolly. Ends on a slow pull-back to a wide shot of the family together on the garden path in golden light.*
-- This is the hardest shot. Try: (a) start-frame = composite, (b) shorter 5 s embrace plus a separate 4 s pull-back wide, (c) simplify to the father with the two children you choose.
+- This is the hardest shot. Try: (a) start-frame = composite, (b) shorter 5 s embrace plus a separate 4 s pull-back wide, (c) split into two embraces (two children each) joined by a cross-dissolve.
 
 ## Negative prompt (use where the service has one)
 > cartoon, fantasy, video game, glowing outline, halo, extra people, duplicated faces, face morph, changed beard, younger face, smooth plastic skin, extra fingers, distorted hands, merged bodies, floating, sliding feet, text, watermark, logo, religious figure, angels, wings

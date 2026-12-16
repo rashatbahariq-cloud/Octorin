@@ -25,11 +25,11 @@ In this session there are already-connected tools that can generate video/images
 - If a shot fails twice, simplify the shot, not the identity requirement.
 
 ## What I can do next, without any service
-- Prepare and crop the reference stills locally (cropping, removing the caption, separating persons in ref06).
+- Prepare and crop the reference stills locally (cropping, removing the caption and the background person in ref02).
 - Run the assembly/edit once you have clips.
 - Draft the 3 candidate recordings' licence-check notes for the audio.
 
 ## What I need from you to continue
-- Answers to the questions in `README.md`.
+- Names/relationships and the tone answer in `README.md`.
 - Which service(s) to use and a credit budget, **or** you run the prompts yourself and drop clips into `clips/`.
 - The licensed recitation file (see `04_edit_and_sound.md`).

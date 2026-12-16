@@ -12,7 +12,6 @@ IDs are internal labels only. Only the father's name appears, taken from the Ara
 | CHILD-B | `ref03_boy_A.jpg` | Boy, ~11–13 yrs | Clean white background, frontal. | Identity ref |
 | CHILD-C | `ref04_boy_B.jpg` | Boy, ~9–11 yrs | Clean white background, frontal. | Identity ref |
 | CHILD-D | `ref05_boy_C.jpg` | Boy, ~6–8 yrs | Clean white background, frontal. | Identity ref |
-| ADULTS-? | `ref06_couple.jpg` | Man + woman at a party; child partly visible left edge | Good, but busy background; cake/balloons/drinks in frame. | **Pending your answer (Question 1).** Needs per-person crops. |
 
 ## Identity sheets
 
@@ -45,13 +44,11 @@ IDs are internal labels only. Only the father's name appears, taken from the Ara
 - Hair: short dark, faded sides, short top.
 - Clothing: dark suit with vest, white shirt, black tie.
 
-### ADULTS-? (ref06) — on hold
-- Man: black hair swept up in a high quiff, full black beard, mustard-yellow sweater, blue jeans.
-- Woman: black-and-white checked hijab, black abaya with textured pattern, warm smile.
-- Do not use until you confirm who they are and that they should appear.
+### Not used
+- The birthday photo (formerly ref06) is not family and has been removed. No other adults appear in the film.
 
 ## Rules shared by every shot
 1. One reference ID = one person. Never merge identities.
-2. No additional family members beyond those listed and confirmed.
+2. No additional people beyond the father and the four children.
 3. Each shot lists the exact reference images to attach.
 4. Regenerate rather than accept any face drift.
