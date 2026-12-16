@@ -158,13 +158,22 @@ export function userRoutes(app: FastifyInstance) {
       legalName: z.string().max(200).optional(), address: z.string().max(300).optional(), phone: z.string().max(40).optional(), taxNumber: z.string().max(60).optional(),
       allowNegativeStock: z.boolean().optional(), ocrMinConfidence: z.number().min(0).max(1).optional(), weightTolerancePct: z.number().min(0).max(100).optional(),
       defaultCreditLimit: money.optional(), approvalThreshold: money.nullable().optional(), dateFormat: z.string().max(20).optional(),
+      ownerWhatsapp: z.string().max(20).nullable().optional(),   // number the weekly report is shared to (stored in extra, international digits)
       saleDeductionPct: z.number().min(0).max(99).nullable().optional(),   // factory policy: default deduction suggested when approving a CUSTOMER weight ticket (stored in extra)
     }).parse(req.body);
     const map: Record<string, string> = { legalName: 'legal_name', address: 'address', phone: 'phone', taxNumber: 'tax_number', allowNegativeStock: 'allow_negative_stock', ocrMinConfidence: 'ocr_min_confidence', weightTolerancePct: 'weight_tolerance_pct', defaultCreditLimit: 'default_credit_limit', approvalThreshold: 'approval_threshold', dateFormat: 'date_format' };
     const before = (await ctx.c.query('SELECT * FROM tenant_settings')).rows[0];
     const set: string[] = []; const vals: unknown[] = [];
     if (b.saleDeductionPct !== undefined) { vals.push(JSON.stringify(b.saleDeductionPct === null ? {} : { sale_deduction_pct: b.saleDeductionPct })); set.push(`extra = (extra - 'sale_deduction_pct') || $${vals.length}::jsonb`); }
-    delete (b as any).saleDeductionPct;
+    if (b.ownerWhatsapp !== undefined) {
+      let n = b.ownerWhatsapp === null ? null : b.ownerWhatsapp.replace(/[\s\-()+]/g, '');
+      if (n !== null) {
+        if (n.startsWith('00')) n = n.slice(2); else if (/^07\d{9}$/.test(n)) n = '964' + n.slice(1);        // Iraqi mobile 07xx… → 9647xx…
+        if (!/^\d{9,15}$/.test(n)) throw badRequest('invalid_phone', 'رقم واتساب غير صالح');
+      }
+      vals.push(JSON.stringify(n === null ? {} : { owner_whatsapp: n })); set.push(`extra = (extra - 'owner_whatsapp') || $${vals.length}::jsonb`);
+    }
+    delete (b as any).saleDeductionPct; delete (b as any).ownerWhatsapp;
     for (const [k, v] of Object.entries(b)) if (v !== undefined) { vals.push(v); set.push(`${map[k]}=$${vals.length}`); }
     if (set.length) await ctx.c.query(`UPDATE tenant_settings SET ${set.join(', ')}`, vals);
     const after = (await ctx.c.query('SELECT * FROM tenant_settings')).rows[0];

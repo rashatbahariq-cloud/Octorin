@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../core/api_client.dart';
 import 'common.dart';
 import 'online.dart';
@@ -10,8 +11,9 @@ String _chg(Object? v) => v == null ? '' : '  (${double.parse('$v') > 0 ? '+' : 
 
 /// Weekly owner reports. The server generates one every Monday (and on demand); this screen only displays the stored snapshot.
 class WeeklyReportsPage extends StatefulWidget {
-  const WeeklyReportsPage({super.key, this.sharer = defaultPdfSharer});
+  const WeeklyReportsPage({super.key, this.sharer = defaultPdfSharer, this.opener = defaultUrlOpener});
   final PdfSharer sharer;
+  final UrlOpener opener;
   @override
   State<WeeklyReportsPage> createState() => _WeeklyReportsPageState();
 }
@@ -37,17 +39,48 @@ class _WeeklyReportsPageState extends State<WeeklyReportsPage> {
           leading: const Icon(Icons.summarize),
           title: Text('${r['week_start']}  →  ${r['week_end']}', textDirection: TextDirection.ltr),
           subtitle: Text('المبيعات ${_n(r['sales_total'])} • النتيجة ${_n(r['net'])}${r['generated_by'] == 'system' ? ' • تلقائي' : ''}'),
-          onTap: () => Navigator.of(c).push(MaterialPageRoute(builder: (_) => WeeklyReportDetailPage(id: r['id'] as String, sharer: widget.sharer))),
+          onTap: () => Navigator.of(c).push(MaterialPageRoute(builder: (_) => WeeklyReportDetailPage(id: r['id'] as String, sharer: widget.sharer, opener: widget.opener))),
         ),
       ),
     );
   }
 }
 
+typedef UrlOpener = Future<bool> Function(Uri url);
+Future<bool> defaultUrlOpener(Uri url) => launchUrl(url, mode: LaunchMode.externalApplication);
+
+/// Short Arabic summary of the stored report (what the owner gets in the WhatsApp message; the full PDF is shared separately).
+String weeklySummaryText(Map d) {
+  final sales = d['sales'] as Map, pur = d['purchases'] as Map, exp = d['expenses'] as Map, res = d['result'] as Map;
+  final ar = d['receivables'] as Map, ap = d['payables'] as Map;
+  final cash = [for (final b in (d['cashboxes'] as List).cast<Map>()) '${b['name']}: ${_n(b['balance'])}'].join('، ');
+  return 'التقرير الأسبوعي ${d['weekStart']} → ${d['weekEnd']} (${d['baseCurrency']})\n'
+      'المبيعات: ${_n(sales['total'])}${_chg(sales['changePct'])}\n'
+      'المشتريات: ${_n(pur['total'])}${_chg(pur['changePct'])}\n'
+      'المصروفات: ${_n(exp['total'])}${_chg(exp['changePct'])}\n'
+      'نتيجة الأسبوع: ${_n(res['net'])} (تقديرية)\n'
+      'الصناديق: ${cash.isEmpty ? '—' : cash}\n'
+      'ديون الزبائن: ${_n(ar['total'])} (متأخر ${_n(ar['overdue'])})\n'
+      'ديون الموردين: ${_n(ap['total'])} (متأخر ${_n(ap['overdue'])})\n'
+      'بانتظار الاعتماد: ${d['pendingApprovals']}';
+}
+
 class WeeklyReportDetailPage extends StatelessWidget {
-  const WeeklyReportDetailPage({super.key, required this.id, this.sharer = defaultPdfSharer});
+  const WeeklyReportDetailPage({super.key, required this.id, this.sharer = defaultPdfSharer, this.opener = defaultUrlOpener});
   final String id;
   final PdfSharer sharer;
+  final UrlOpener opener;
+
+  /// Opens WhatsApp on the owner's number with the summary typed in; the person presses send (nothing is sent automatically).
+  Future<void> _whatsapp(BuildContext context, Map d) async {
+    final api = Scope.of(context).api;
+    final st = await guarded(context, () => api.get('/v1/settings'));
+    if (st == null || !context.mounted) return;
+    final n = ((st['settings'] as Map)['extra'] as Map?)?['owner_whatsapp'];
+    if (n == null) return snack(context, 'لم يُحدَّد رقم واتساب المالك في الإعدادات');
+    final ok = await opener(Uri.parse('https://wa.me/$n?text=${Uri.encodeComponent(weeklySummaryText(d))}'));
+    if (!ok && context.mounted) snack(context, 'تعذر فتح واتساب على هذا الجهاز');
+  }
 
   Widget _sec(BuildContext c, String title, List<Widget> kids) => Card(
         child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: Theme.of(c).textTheme.titleSmall), const Divider(), ...kids])),
@@ -59,6 +92,14 @@ class WeeklyReportDetailPage extends StatelessWidget {
     final api = Scope.of(context).api;
     return Scaffold(
       appBar: AppBar(title: const Text('التقرير الأسبوعي'), actions: [
+        IconButton(
+          tooltip: 'إرسال الملخص عبر واتساب',
+          icon: const Icon(Icons.send),
+          onPressed: () async {
+            final r = await guarded(context, () => api.get('/v1/weekly-reports/$id'));
+            if (r != null && context.mounted) await _whatsapp(context, r['data'] as Map);
+          },
+        ),
         IconButton(
           tooltip: 'طباعة / مشاركة PDF',
           icon: const Icon(Icons.picture_as_pdf),

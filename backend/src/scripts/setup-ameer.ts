@@ -25,6 +25,7 @@ async function call(method: string, url: string, body?: unknown, okStatuses: num
 // ── the factory's answers, as data ────────────────────────────────────────────────────────────────────────────────────────────────
 const PROFILE = {
   nameAr: 'معمل الأمير للتدوير',
+  ownerWhatsapp: '07800441677',     // weekly report is shared to this number (wa.me link in the app; no automatic sending)
   saleDeductionPct: 5,              // Q22: purchases = net weight; sales = 5% of the load is deducted
   allowNegativeStock: true,         // Q47: selling before recording purchase is possible
   items: [                          // Q2 / Q42: all measured in kg
@@ -51,7 +52,7 @@ async function main() {
   const login = await call('POST', '/v1/auth/login', { tenant: TENANT, username: OWNER_USER, password: OWNER_PASSWORD, ...(OWNER_TOTP ? { totp: OWNER_TOTP } : {}), device: 'setup-ameer' });
   token = login.body.accessToken; if (!token) throw new Error('login did not return a token (MFA / password change pending?): ' + JSON.stringify(login.body).slice(0, 200));
 
-  await call('PATCH', '/v1/settings', { legalName: PROFILE.nameAr, allowNegativeStock: PROFILE.allowNegativeStock, saleDeductionPct: PROFILE.saleDeductionPct });
+  await call('PATCH', '/v1/settings', { legalName: PROFILE.nameAr, allowNegativeStock: PROFILE.allowNegativeStock, saleDeductionPct: PROFILE.saleDeductionPct, ownerWhatsapp: PROFILE.ownerWhatsapp });
   const logo = readFileSync(path.resolve(here, '../../../docs/branding/ameer/logo.png'));
   await call('POST', '/v1/settings/logo', { imageBase64: logo.toString('base64') });
 

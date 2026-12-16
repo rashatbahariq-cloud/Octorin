@@ -27,9 +27,11 @@ void main() {
           },
         };
     api.bytesRoutes['/v1/weekly-reports/r1/pdf'] = [37, 80, 68, 70];
+    api.routes['GET /v1/settings'] = (_) => {'settings': {'extra': {'owner_whatsapp': '9647800441677'}}};
+    Uri? opened;
     String? shared;
     final s = await boot(api, fakeServices());
-    await show(t, s, WeeklyReportsPage(sharer: (Uint8List b, String n) async => shared = n));
+    await show(t, s, WeeklyReportsPage(sharer: (Uint8List b, String n) async => shared = n, opener: (u) async { opened = u; return true; }));
     expect(find.textContaining('تلقائي'), findsOneWidget);
     await t.tap(find.text('إنشاء تقرير الأسبوع الماضي'));
     await t.pumpAndSettle();
@@ -40,6 +42,11 @@ void main() {
     expect(find.text('زبون آجل', skipOffstage: false), findsNothing);   // shown as "• زبون آجل"
     expect(find.text('• زبون آجل'), findsOneWidget);
     expect(find.textContaining('ورقيات'), findsOneWidget);
+    await t.tap(find.byTooltip('إرسال الملخص عبر واتساب'));
+    await t.pumpAndSettle();
+    expect(opened!.host, 'wa.me');
+    expect(opened!.path, '/9647800441677');
+    expect(opened!.queryParameters['text'], contains('المبيعات: 1,500,000'));
     await t.tap(find.byTooltip('طباعة / مشاركة PDF'));
     await t.pumpAndSettle();
     expect(shared, 'weekly-report.pdf');
