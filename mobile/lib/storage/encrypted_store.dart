@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 
@@ -26,6 +25,12 @@ abstract class JsonStore {
   Future<void> write(Map<String, dynamic> data);
 }
 
+/// Raw bytes persisted somewhere (a file on phones/desktop, the browser's localStorage on the web).
+abstract class ByteStorage {
+  Future<Uint8List?> read();
+  Future<void> write(Uint8List bytes);
+}
+
 class MemoryJsonStore implements JsonStore {
   Map<String, dynamic> _d = {};
   @override
@@ -42,10 +47,10 @@ class StoreCorruptedException implements Exception {
 }
 
 /// The offline database: one JSON document, encrypted at rest with AES-256-GCM (authenticated: tampering or a wrong key is detected,
-/// never silently read as empty). Writes are atomic (temp file + rename) so a crash cannot leave a half-written queue.
+/// never silently read as empty). Writes are atomic in the file implementation (temp file + rename) so a crash cannot leave a half-written queue.
 class EncryptedJsonStore implements JsonStore {
-  EncryptedJsonStore(this.file, this._key);
-  final File file;
+  EncryptedJsonStore(this.storage, this._key);
+  final ByteStorage storage;
   final SecretKey _key;
   static final _aes = AesGcm.with256bits();
   static const _magic = [0x4f, 0x43, 0x54, 0x31]; // "OCT1"
@@ -61,8 +66,8 @@ class EncryptedJsonStore implements JsonStore {
 
   @override
   Future<Map<String, dynamic>> read() async {
-    if (!await file.exists()) return {};
-    final bytes = await file.readAsBytes();
+    final bytes = await storage.read();
+    if (bytes == null) return {};
     if (bytes.length < _magic.length + 12 + 16 || !_startsWithMagic(bytes)) throw StoreCorruptedException('unrecognised file');
     final nonce = bytes.sublist(4, 16);
     final mac = Mac(bytes.sublist(bytes.length - 16));
@@ -83,10 +88,7 @@ class EncryptedJsonStore implements JsonStore {
       ..add(box.nonce)
       ..add(box.cipherText)
       ..add(box.mac.bytes);
-    final tmp = File('${file.path}.tmp');
-    await tmp.parent.create(recursive: true);
-    await tmp.writeAsBytes(out.toBytes(), flush: true);
-    await tmp.rename(file.path);
+    await storage.write(out.toBytes());
   }
 
   bool _startsWithMagic(Uint8List b) {

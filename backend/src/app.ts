@@ -1,5 +1,7 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
+import path from 'node:path';
+import fastifyStatic from '@fastify/static';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { config } from './config.js';
@@ -24,9 +26,19 @@ import { syncRoutes } from './routes/sync.js';
 import { platformRoutes } from './routes/platform.js';
 import { supportRoutes } from './routes/support.js';
 
-export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number } = {}) {
+export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number; webAppDir?: string } = {}) {
   const app = Fastify({ logger: opts.logger ?? config.env !== 'test', trustProxy: true, bodyLimit: 2 * 1024 * 1024 });
   await app.register(helmet);
+  // the browser version of the factory app (Flutter web) is served by the API itself: same origin, so no CORS and the session cookie-less tokens never cross sites
+  const webDir = opts.webAppDir ?? config.webAppDir;
+  if (webDir) {
+    await app.register(fastifyStatic, { root: path.resolve(webDir), prefix: '/app/', wildcard: false, setHeaders: (res, p) => { if (/(index\.html|flutter_service_worker\.js|manifest\.json|version\.json)$/.test(p)) res.header('cache-control', 'no-cache'); } });
+    app.get('/app', (_req, reply) => reply.redirect('/app/'));
+    // CanvasKit needs WebAssembly and the bootstrap script is inline; everything else stays same-origin
+    app.addHook('onSend', async (req, reply) => {
+      if (req.url.startsWith('/app')) reply.header('content-security-policy', "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+    });
+  }
   await app.register(cors, { origin: config.corsOrigins.length ? config.corsOrigins : false });
   await app.register(rateLimit, { max: opts.rateLimitMax ?? 600, timeWindow: '1 minute' });
 

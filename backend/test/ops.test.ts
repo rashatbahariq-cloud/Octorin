@@ -168,3 +168,24 @@ describe('framework-level client errors', () => {
     expect(bad.statusCode).toBe(400);
   });
 });
+
+describe('browser app hosting', () => {
+  it('serves the built web app at /app/ with a CSP that allows WebAssembly, and keeps the API unaffected', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'webapp-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>app</title>');
+    const { buildApp } = await import('../src/app.js');
+    const a = await buildApp({ logger: false, webAppDir: dir });
+    const r = await a.inject({ method: 'GET', url: '/app/' });
+    expect(r.statusCode).toBe(200); expect(r.body).toContain('<title>app</title>');
+    expect(r.headers['content-security-policy']).toContain("'wasm-unsafe-eval'");
+    expect(r.headers['cache-control']).toContain('no-cache');
+    expect((await a.inject({ method: 'GET', url: '/app' })).statusCode).toBe(302);
+    const api = await a.inject({ method: 'GET', url: '/v1/auth/me' });
+    expect(api.statusCode).toBe(401);
+    expect(api.headers['content-security-policy'] ?? '').not.toContain('wasm-unsafe-eval');
+    await a.close();
+  });
+});

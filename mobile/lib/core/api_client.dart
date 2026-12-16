@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:http/http.dart' as http;
 
 /// No connectivity / timeout: the operation must stay queued and be retried.
@@ -118,12 +117,14 @@ class HttpApiClient implements ApiClient {
     try {
       final f = method == 'GET' ? _http.get(uri, headers: headers) : _http.post(uri, headers: headers, body: jsonEncode(body ?? {}));
       return await f.timeout(timeout);
-    } on SocketException catch (e) {
-      throw NetworkException(e.message);
     } on TimeoutException {
       throw NetworkException('timeout');
     } on http.ClientException catch (e) {
       throw NetworkException(e.message);
+    } catch (e) {
+      // dart:io is not available in the browser: recognise a dropped connection by its type name instead of importing SocketException
+      if ('${e.runtimeType}' == 'SocketException' || '${e.runtimeType}' == 'HandshakeException') throw NetworkException('$e');
+      rethrow;
     }
   }
 

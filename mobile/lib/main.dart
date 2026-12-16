@@ -1,18 +1,20 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 import 'app.dart';
 import 'core/api_client.dart';
 import 'core/app_state.dart';
 import 'platform/real_services.dart';
 import 'storage/encrypted_store.dart';
+import 'storage/platform_storage.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'sync/local_db.dart';
 import 'sync/sync_engine.dart';
 
 /// Production server address; override at build time: --dart-define=API_BASE_URL=https://api.example.com
-const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:8080');
+const _apiBaseUrlDefine = String.fromEnvironment('API_BASE_URL', defaultValue: '');
+/// Web build served by the API itself: same origin. Phones: the build-time address (emulator default for development).
+String get apiBaseUrl => _apiBaseUrlDefine.isNotEmpty ? _apiBaseUrlDefine : (kIsWeb ? Uri.base.origin : 'http://10.0.2.2:8080');
 
 class _SecureKv implements KeyValueStore, TokenStore {
   final _s = const FlutterSecureStorage();
@@ -43,9 +45,8 @@ class _SecureKv implements KeyValueStore, TokenStore {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final kv = _SecureKv();
-  final dir = await getApplicationSupportDirectory();
   final key = await EncryptedJsonStore.loadOrCreateKey(kv);
-  final db = await LocalDb.open(EncryptedJsonStore(File('${dir.path}/octorin.db'), key));
+  final db = await LocalDb.open(EncryptedJsonStore(await openByteStorage(), key));
   var deviceId = await kv.read('octorin.device');
   if (deviceId == null) {
     deviceId = const Uuid().v4();

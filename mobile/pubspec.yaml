@@ -48,6 +48,7 @@ dependencies:
   connectivity_plus: ^7.3.2
   qr_flutter: ^4.1.0
   printing: ^5.14.3
+  web: ^1.1.0
 
 dev_dependencies:
   flutter_test:
@@ -70,6 +71,17 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  fonts:
+    - family: NotoNaskh
+      fonts:
+        - asset: assets/fonts/NotoNaskhArabic-400.ttf
+        - asset: assets/fonts/NotoNaskhArabic-700.ttf
+          weight: 700
+    - family: NotoNaskhLatin
+      fonts:
+        - asset: assets/fonts/NotoNaskhLatin-400.ttf
+        - asset: assets/fonts/NotoNaskhLatin-700.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

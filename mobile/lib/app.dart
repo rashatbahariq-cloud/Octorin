@@ -19,7 +19,7 @@ class FactoryApp extends StatelessWidget {
             locale: const Locale('ar'),
             supportedLocales: const [Locale('ar'), Locale('en')],
             localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
-            theme: ThemeData(colorSchemeSeed: const Color(0xFF0B5D7A), useMaterial3: true),
+            theme: ThemeData(colorSchemeSeed: const Color(0xFF0B5D7A), useMaterial3: true, fontFamily: 'NotoNaskh', fontFamilyFallback: const ['NotoNaskhLatin']),
             home: state.loggedIn ? const HomePage() : const LoginPage(),
           ),
         ),

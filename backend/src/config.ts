@@ -27,6 +27,7 @@ export const config = {
   accessTtlSeconds: Number(env.ACCESS_TTL_SECONDS ?? 900),
   refreshTtlDays: Number(env.REFRESH_TTL_DAYS ?? 30),
   uploadDir: env.UPLOAD_DIR ?? './data/uploads',
+  webAppDir: env.WEB_APP_DIR || undefined,        // built Flutter web app (mobile/build/web) served at /app/ from the same origin as the API
   chromiumPath: env.CHROMIUM_PATH || undefined,   // PDF rendering (Chromium via playwright-core)
   maxUploadBytes: Number(env.MAX_UPLOAD_BYTES ?? 10 * 1024 * 1024),
   corsOrigins: (env.CORS_ORIGINS ?? '').split(',').filter(Boolean),

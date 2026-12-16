@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:octorin_factory/storage/file_byte_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:octorin_factory/storage/encrypted_store.dart';
 
@@ -10,7 +11,7 @@ void main() {
 
   test('data is encrypted at rest (no plaintext on disk) and round-trips', () async {
     final key = await EncryptedJsonStore.loadOrCreateKey(MemoryKeyValueStore());
-    final s = EncryptedJsonStore(File('${dir.path}/db'), key);
+    final s = EncryptedJsonStore(FileByteStorage(File('${dir.path}/db')), key);
     await s.write({'customer': 'شركة الفرات', 'amount': '850000'});
     final raw = await File('${dir.path}/db').readAsBytes();
     expect(utf8.decode(raw, allowMalformed: true), isNot(contains('850000')));
@@ -22,13 +23,13 @@ void main() {
     final keys = MemoryKeyValueStore();
     final key = await EncryptedJsonStore.loadOrCreateKey(keys);
     final f = File('${dir.path}/db');
-    await EncryptedJsonStore(f, key).write({'a': 1});
+    await EncryptedJsonStore(FileByteStorage(f), key).write({'a': 1});
     final other = await EncryptedJsonStore.loadOrCreateKey(MemoryKeyValueStore());
-    await expectLater(EncryptedJsonStore(f, other).read(), throwsA(isA<StoreCorruptedException>()));
+    await expectLater(EncryptedJsonStore(FileByteStorage(f), other).read(), throwsA(isA<StoreCorruptedException>()));
     final bytes = await f.readAsBytes();
     bytes[20] ^= 0xff;
     await f.writeAsBytes(bytes);
-    await expectLater(EncryptedJsonStore(f, key).read(), throwsA(isA<StoreCorruptedException>()));
+    await expectLater(EncryptedJsonStore(FileByteStorage(f), key).read(), throwsA(isA<StoreCorruptedException>()));
   });
 
   test('the same device key is reused across launches', () async {

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:octorin_factory/storage/file_byte_storage.dart';
 import 'package:octorin_factory/core/api_client.dart';
 import 'package:octorin_factory/storage/encrypted_store.dart';
 import 'package:octorin_factory/sync/local_db.dart';
@@ -61,5 +62,5 @@ class FakeServer implements ApiClient {
 Future<LocalDb> openDb(Directory dir, {KeyValueStore? keys}) async {
   final k = keys ?? MemoryKeyValueStore();
   final key = await EncryptedJsonStore.loadOrCreateKey(k);
-  return LocalDb.open(EncryptedJsonStore(File('${dir.path}/octorin.db'), key));
+  return LocalDb.open(EncryptedJsonStore(FileByteStorage(File('${dir.path}/octorin.db')), key));
 }
