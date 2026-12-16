@@ -14,6 +14,7 @@ export const POST = route(null, async ({ tx, actor, body }) => {
   switch (body?.action) {
     case 'receive': need(actor, 'inventory.receive'); return receiveStock(tx, actor, body);
     case 'adjust': return requestAdjustment(tx, actor, body);
+    case 'adjust.batch': { const out = []; for (const l of body.lines ?? []) out.push(await requestAdjustment(tx, actor, { ...l, warehouseId: body.warehouseId, type: body.type, reason: body.reason })); return { count: out.length }; } // one transaction: all lines or none
     case 'count': return postCount(tx, actor, body);
     case 'adjust.decide': return decideAdjustment(tx, actor, Number(body.id), !!body.approve);
     case 'transfer.create': return createTransfer(tx, actor, body);

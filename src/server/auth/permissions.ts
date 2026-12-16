@@ -13,7 +13,7 @@ export const PERMISSIONS: Record<string, string> = {
   'returns.manage': 'Process returns', 'service.manage': 'Customer service cases',
   'marketing.view': 'View marketing', 'marketing.manage': 'Manage campaigns',
   'tasks.manage': 'Manage tasks', 'settings.manage': 'Manage settings', 'users.manage': 'Manage users & roles',
-  'audit.view': 'View audit log', 'employees.manage': 'Manage employees',
+  'audit.view': 'View audit log', 'employees.manage': 'Manage employees & attendance', 'payroll.manage': 'Prepare and post payroll',
 };
 const ALL = Object.keys(PERMISSIONS);
 const pick = (...p: string[]) => p;
@@ -32,5 +32,5 @@ export const ROLE_DEFS: Record<string, { ar: string; en: string; allScopes: bool
     'catalog.view','orders.view','orders.create','orders.confirm','customers.view','customers.manage','returns.manage','service.manage','payments.view','tasks.manage') },
   finance: { ar: 'موظف مالي', en: 'Financial Employee', allScopes: true, perms: pick(
     'dashboard.view','orders.view','payments.view','payments.record','payments.refund','payments.settle','finance.view','finance.post',
-    'purchasing.view','purchasing.manage','customers.view','marketing.view','inventory.view','catalog.view') },
+    'purchasing.view','purchasing.manage','customers.view','marketing.view','inventory.view','catalog.view','payroll.manage') },
 };

@@ -4,9 +4,11 @@ import { route, hashKey } from '@/server/http';
 import { q } from '@/server/db';
 import { AppError } from '@/server/errors';
 import { audit } from '@/server/audit';
-export const GET = route('settings.manage', async ({ tx }) => ({
+import { outboxOverview } from '@/server/services/notify';
+export const GET = route('settings.manage', async ({ tx, actor }) => ({
   settings: await q(tx, 'SELECT key, value FROM settings ORDER BY key'),
   apiClients: await q(tx, 'SELECT id, name, scopes, active, created_at FROM api_clients ORDER BY id'),
+  outbox: await outboxOverview(tx, actor),
   auditLog: await q(tx, 'SELECT a.at, a.action, a.entity, a.entity_id, u.full_name FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.id DESC LIMIT 100'),
 }));
 export const POST = route('settings.manage', async ({ tx, actor, body }) => {

@@ -9,5 +9,7 @@
    * `GET /api/v1/orders/{externalId}`, `POST /api/v1/orders/{externalId}/cancel`.
 5. Online payments: implement/configure the provider mapping in `src/server/services/payments.ts` (`adapters`), then set `PAYMENT_GATEWAY_SECRET` and `PAYMENT_GATEWAY_CHECKOUT_URL` and point the provider's callback to `/api/webhooks/payments/<provider>`. Until then the UI reports the integration as NOT CONFIGURED and staff confirm payments manually.
 6. Schedule `POST /api/jobs/expire-unpaid` every ~10 min with `Authorization: Bearer $CRON_SECRET` (cancels unpaid online orders past `orders.online_reservation_minutes` and releases their stock).
-7. Also schedule `POST /api/jobs/notify-overdue` (same `CRON_SECRET`) every ~15 min to raise in-app notifications for overdue tasks.
+7. Also schedule `POST /api/jobs/notify-overdue` (same `CRON_SECRET`) every ~15 min to raise in-app notifications (and queue emails) for overdue tasks.
+8. Email: set `SMTP_URL` (e.g. `smtps://user:pass@host:465`) and `MAIL_FROM`, then schedule `POST /api/jobs/send-emails` (same `CRON_SECRET`) every ~5 min. Without both variables nothing is sent, mail stays queued and Settings shows NOT CONFIGURED. Failed sends retry up to 5 times.
+9. After upgrading, run `npm run migrate` and `npm run seed` so the new `payroll.manage` permission attaches to the finance/owner/GM roles.
 8. After upgrading, re-run `npm run seed` so new permissions (e.g. `employees.manage`) are attached to system roles; custom roles are never touched by the seed.

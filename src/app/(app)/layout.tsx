@@ -6,7 +6,7 @@ import { api, useApi, useL, useMe } from '@/lib/client';
 const NAV: Array<[string, string, Parameters<ReturnType<typeof useL>['t']>[0], string]> = [
   ['/', 'dashboard.view', 'dashboard', '◧'], ['/orders', 'orders.view', 'orders', '▤'], ['/products', 'catalog.view', 'products', '❖'], ['/inventory', 'inventory.view', 'inventory', '▦'],
   ['/customers', 'customers.view', 'customers', '☺'], ['/payments', 'payments.view', 'payments', '₪'], ['/finance', 'finance.view', 'finance', '∑'],
-  ['/purchasing', 'purchasing.view', 'purchasing', '⇩'], ['/marketing', 'marketing.view', 'marketing', '✦'], ['/service', 'service.manage', 'service', '☎'], ['/tasks', 'tasks.manage', 'tasks', '✓'], ['/employees', 'employees.manage', 'employees', '☷'], ['/admin', 'users.manage', 'admin', '🔑'], ['/settings', 'settings.manage', 'settings', '⚙'],
+  ['/purchasing', 'purchasing.view', 'purchasing', '⇩'], ['/marketing', 'marketing.view', 'marketing', '✦'], ['/service', 'service.manage', 'service', '☎'], ['/tasks', 'tasks.manage', 'tasks', '✓'], ['/employees', 'employees.manage', 'employees', '☷'], ['/hr', 'employees.manage', 'hr', '⏱'], ['/admin', 'users.manage', 'admin', '🔑'], ['/settings', 'settings.manage', 'settings', '⚙'],
 ];
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { t, locale, setLocale } = useL(); const path = usePathname(); const router = useRouter(); const me = useMe(); const [open, setOpen] = useState(false); const notes = useApi<any[]>('/api/notifications'); const unread = (notes.data ?? []).filter((n) => !n.read_at).length; const [showN, setShowN] = useState(false);

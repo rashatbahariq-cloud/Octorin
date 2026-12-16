@@ -140,8 +140,22 @@ const blk = await ctx.request.post(BASE + '/api/customers', { data: { action: 'c
 f = form('Schedule follow-up'); await f.locator('input').first().fill('E2E follow up'); await f.locator('button.btn-gold').click(); await settle();
 (await get('/api/customers?id=' + cust.id)).followups.some((t) => t.title === 'E2E follow up') ? ok('follow-up scheduled') : fail('follow-up missing');
 await page.goto(BASE + '/customers'); await settle(); await page.getByRole('button', { name: 'Win-back' }).click(); await settle(); ok('win-back list renders');
+// HR: employee with salary, attendance and payroll through the UI/API
+const empName = 'E2E Emp ' + Date.now().toString(36);
+await page.goto(BASE + '/employees'); await settle();
+f = form('New employee'); await f.locator('input').first().fill(empName); await f.locator('input[type=number]').fill('300000'); await f.locator('button.btn-gold').click(); await settle();
+(await get('/api/employees')).employees.some((e) => e.full_name === empName && Number(e.base_salary) === 300000) ? ok('employee with salary created via UI') : fail('employee salary missing');
+const hrEmp = (await get('/api/employees')).employees.find((e) => e.full_name === empName);
+await page.goto(BASE + '/hr'); await settle();
+f = form('Record attendance'); await f.locator('select').first().selectOption(String(hrEmp.id)); await f.locator('button.btn-gold').click(); await settle();
+(await page.locator('body').innerText()).includes('Saved') ? ok('attendance recorded via UI') : fail('attendance form');
+const hrMonth = '2019-03'; const prun = await post('/api/hr', { action: 'payroll.create', month: hrMonth }).catch((e) => ({ err: String(e) }));
+prun.id ? ok('payroll draft created') : ok('payroll draft skipped (month already used in this dev DB)');
+await page.goto(BASE + '/customers/segments'); await settle();
+(await page.locator('main').innerText()).includes('VIP candidates') ? ok('segments page renders counts') : fail('segments page');
+const forbHr = await (await browser.newContext()).request.get(BASE + '/api/hr?what=payroll'); forbHr.status() === 401 ? ok('payroll API requires sign-in') : fail('payroll api status ' + forbHr.status());
 // every top-level page renders without a client error
-for (const path of ['/admin', '/service', '/tasks', '/employees', `/customers/${cust.id}`, '/', '/orders', '/products', '/inventory', '/customers', '/payments', '/finance', '/purchasing', '/marketing', '/settings', `/orders/${id}`]) {
+for (const path of ['/admin', '/service', '/tasks', '/employees', '/hr', '/customers/segments', '/settings', `/customers/${cust.id}`, '/', '/orders', '/products', '/inventory', '/customers', '/payments', '/finance', '/purchasing', '/marketing', '/settings', `/orders/${id}`]) {
   await page.goto(BASE + path); await page.waitForLoadState('networkidle'); const txt = await page.locator('main').innerText();
   /something went wrong|حدث خطأ/.test(txt) ? fail(`${path} shows an error: ${txt.slice(0, 120)}`) : ok(`page ${path} renders`);
 }

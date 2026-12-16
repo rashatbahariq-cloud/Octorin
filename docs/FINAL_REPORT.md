@@ -21,7 +21,10 @@ Core (divisions, warehouses, RBAC, users/sessions, audit, settings, currencies, 
 | Dashboard / reports (KPIs, filters, division P&L, employee performance) | DONE+TESTED | DONE (employee performance has no page) | drill-down = links to lists only |
 | CRM (profile, notes, classification/blocking with reason, follow-up tasks, win-back list) | DONE+TESTED | DONE | no automated campaigns/segments beyond win-back |
 | Customer service cases (lifecycle, resolution required, order timeline) | DONE+TESTED | DONE | |
-| Tasks (assign, notify, overdue job) / Employees (+ performance) | DONE+TESTED | DONE | overdue notifications need the cron endpoint; notifications are in-app only |
+| Attendance & payroll (monthly run, bonus/deductions, post once to GL, lock after posting; salary hidden without `payroll.manage`) | DONE+TESTED | DONE | no tax/social-security/overtime rules; deductions for absence are entered by a human, not computed |
+| CRM segments (VIP candidates, at-risk, lost, never delivered, frequent returners; idempotent bulk follow-ups; explicit VIP promotion) | DONE+TESTED | DONE | thresholds from settings `crm.*`; no automated campaigns |
+| Email notification outbox (task assigned/overdue) | DONE+TESTED (fake mailer) | — | **NOT CONFIGURED** until `SMTP_URL` + `MAIL_FROM` are set; never tested against a real SMTP server |
+| Tasks (assign, notify, overdue job) / Employees (+ performance) | DONE+TESTED | DONE | overdue notifications need the cron endpoint; notifications are in-app, plus email via the outbox (see below) |
 | Users & roles admin (custom roles, anti-escalation, last-owner guard, password reset/change, session revocation) | DONE+TESTED | DONE | |
 | Auth / RBAC / audit | DONE+TESTED | login + nav filtering | |
 | E-commerce API (`/api/v1`) | DONE (E2E-checked) | key management in Settings | |
@@ -57,13 +60,13 @@ See `ARCHITECTURE.md`: one ledger per variant/warehouse/batch, reservations, DB-
 RBAC with division/warehouse scopes, audit log, scrypt, hashed session & API keys, CSRF origin check, lockout, rate limits, security headers, RLS deny-by-default, no secrets in DB, webhook signature verification, append-only ledgers.
 
 ## 9. Known limitations / not done (read this)
-* Still missing: email/SMS/WhatsApp delivery of notifications, payroll/attendance, automated CRM segments/campaigns, returns for multi-shipment edge cases beyond what tests cover. Adjustment form is single-line (one variant).
+* Still missing: SMS/WhatsApp delivery (email outbox only, and untested against a real SMTP server), automated CRM campaigns, tax/social-security payroll rules, returns for multi-shipment edge cases beyond what tests cover. PO/transfer forms are single-purpose.
 * RLS policies are deny-all; the app's DB role bypasses them, so authorisation is enforced **in application code only**. If you adopt Supabase client-side access, real per-role policies must be written.
 * Page access gating is client-side (APIs are enforced server-side; page shells contain no data). No Next `proxy` middleware yet.
 * Multi-currency: tables for currencies/FX exist but orders/accounting operate in IQD only.
 * Notifications are rows only (no email/SMS/WhatsApp delivery). No reorder-automation.
 * Dashboard day-bucketing uses the database timezone, not Asia/Baghdad; formatting in the UI uses Asia/Baghdad.
-* Fiscal-period close exists as a service function only. Taxes/payroll are out of scope.
+* Fiscal-period close exists as a service function only. Taxes are out of scope.
 * Backups are documented, not configured. No load/performance testing beyond the concurrency tests. Accessibility not audited. Only Chromium was used for the E2E.
 * Test DB reset uses a local Postgres superuser (`tboo`); CI needs equivalent.
 
