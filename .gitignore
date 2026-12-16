@@ -13,3 +13,5 @@ web/dist/
 ops/backups/
 ops/.env
 *.apk
+ios-build/
+*.ipa
