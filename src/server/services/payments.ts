@@ -274,7 +274,7 @@ export async function recordCodCollection(tx: Tx, actor: Actor, i: { shipmentId:
 
 export async function codReconciliation(tx: Tx, providerId?: number) {
   return q<any>(tx,
-    `SELECT s.id shipment_id, o.number order_number, sp.name provider, s.status, s.cod_expected expected, s.cod_collected collected,
+    `SELECT s.id shipment_id, s.provider_id, o.number order_number, sp.name provider, s.status, s.cod_expected expected, s.cod_collected collected,
             s.delivery_fee, sp.cod_fee_pct, (s.cod_expected - s.cod_collected) outstanding, s.settlement_id
        FROM shipments s JOIN orders o ON o.id=s.order_id JOIN shipping_providers sp ON sp.id=s.provider_id
       WHERE s.settlement_id IS NULL AND (s.cod_expected > 0 OR s.delivery_fee > 0) AND s.status IN ('delivered','returned_to_origin','failed','rejected')

@@ -55,3 +55,17 @@ export function useAction(reload?: () => void) {
   return { busy, err, run };
 }
 export function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="block text-sm"><span className="mb-1 block text-navy-700">{label}</span>{children}</label>; }
+
+/** Tiny form state helper: `const f = useFields({a: ''}); <input {...f.bind('a')} />`. */
+export function useFields<T extends Record<string, any>>(init: T) {
+  const [v, setV] = useState<T>(init);
+  return { v, set: (k: keyof T, val: any) => setV((x) => ({ ...x, [k]: val })), reset: () => setV(init), setAll: setV,
+    bind: (k: keyof T) => ({ value: v[k] as any, onChange: (e: any) => setV((x) => ({ ...x, [k]: e.target.value })) }) };
+}
+export function FormCard({ title, children, onSubmit, busy, err, submit, ok }: { title: string; children: ReactNode; onSubmit: () => void; busy: boolean; err: string | null; submit: string; ok?: string | null }) {
+  return (<form className="card space-y-3" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
+    <h2 className="font-semibold">{title}</h2><div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 items-end">{children}</div>
+    {err && <p className="text-sm text-red-700" role="alert">{err}</p>}{ok && <p className="text-sm text-emerald-700">{ok}</p>}
+    <button className="btn btn-gold" disabled={busy}>{submit}</button></form>);
+}
+export const can = (me: { perms: string[] } | null | undefined, p: string) => !!me && (me.perms.includes('*') || me.perms.includes(p));

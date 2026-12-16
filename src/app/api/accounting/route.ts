@@ -14,6 +14,7 @@ export const GET = route('finance.view', async ({ tx, actor, url }) => {
     case 'ar': return A.receivables(tx);
     case 'ap': return A.payables(tx);
     case 'divisions': return divisionProfitability(tx, actor, o);
+    case 'entries': return q(tx, `SELECT e.id, e.number, e.entry_date, e.memo, e.source_type, e.reverses_entry_id, (SELECT sum(debit) FROM journal_lines WHERE entry_id=e.id) total FROM journal_entries e ORDER BY e.id DESC LIMIT 50`);
     case 'accounts': return q(tx, 'SELECT code, name_ar, name_en, type FROM accounts ORDER BY code');
     case 'periods': return q(tx, 'SELECT * FROM fiscal_periods ORDER BY starts_on DESC');
     default: throw new AppError('INVALID_REPORT', 'Unknown report', 400);
@@ -25,7 +26,7 @@ export const POST = route(null, async ({ tx, actor, body }) => {
     case 'journal': return A.postManualJournal(tx, actor, body);
     case 'transfer': return A.transferCash(tx, actor, body);
     case 'reverse': return A.reverseEntry(tx, Number(body.entryId), actor, String(body.reason ?? ''));
-    case 'close': return A.closePeriod(tx, body.from, body.to);
+    case 'close': return A.closePeriod(tx, actor, body.from, body.to);
     default: throw new AppError('INVALID_ACTION', 'Unknown action', 400);
   }
 });

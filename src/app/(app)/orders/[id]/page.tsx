@@ -1,11 +1,12 @@
 'use client';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
-import { api, Async, Badge, Table, useApi, useAction, useL, useMe } from '@/lib/client';
+import { api, Async, Badge, Field, Table, useApi, useAction, useL, useMe } from '@/lib/client';
 import { fmt, fmtDate } from '@/lib/i18n';
 export default function OrderDetail() {
   const { id } = useParams<{ id: string }>(); const { t, locale } = useL(); const s = useApi<any>(`/api/orders/${id}`); const meta = useApi<any>('/api/meta'); const me = useMe();
   const a = useAction(s.reload); const [amt, setAmt] = useState(''); const [ref, setRef] = useState(''); const [reason, setReason] = useState(''); const [prov, setProv] = useState('');
+  const [rq, setRq] = useState<Record<number, string>>({}); const [rc, setRc] = useState<'restock' | 'damaged' | 'expired'>('restock'); const [rr, setRr] = useState(''); const [rs, setRs] = useState(false);
   const can = (p: string) => !!me.data && (me.data.perms.includes('*') || me.data.perms.includes(p));
   const act = (name: string, body: unknown = {}) => a.run(() => api(`/api/orders/${id}/${name}`, { body }));
   return (<Async s={s}>{({ order: o, items, events, payments, refunds, shipments, attempts }) => { const due = Number(o.total) - Number(o.paid_total) + Number(o.refunded_total);
@@ -37,5 +38,10 @@ export default function OrderDetail() {
       <div className="card !p-0"><h2 className="font-semibold p-3">{t('ship')}</h2><Table rows={shipments} cols={[{ h: '#', r: (r) => r.id }, { h: 'Provider', r: (r) => r.provider_name }, { h: t('status'), r: (r) => <Badge v={r.status} /> }, { h: 'COD', r: (r) => `${fmt(r.cod_collected, locale)} / ${fmt(r.cod_expected, locale)}` },
         { h: '', r: (r) => <span className="flex gap-1">{r.status === 'shipped' && <button className="btn btn-ghost" onClick={() => a.run(() => api(`/api/shipments/${r.id}/deliver`, { body: {} }))}>{t('deliver')}</button>}
           {r.status === 'delivered' && Number(r.cod_expected) > Number(r.cod_collected) && <button className="btn btn-ghost" onClick={() => a.run(() => api(`/api/shipments/${r.id}/cod`, { body: { amount: Number(r.cod_expected) - Number(r.cod_collected) } }))}>COD ✓</button>}</span> }]} /></div></div>
+    {can('returns.manage') && ['delivered', 'completed', 'partially_returned'].includes(o.status) && <div className="card space-y-2"><h2 className="font-semibold">Return / مرتجع</h2>
+      <div className="grid sm:grid-cols-3 gap-2">{items.filter((i: any) => Number(i.shipped_qty) - Number(i.returned_qty) > 0).map((i: any) => (<Field key={i.id} label={`${i.sku} (max ${Number(i.shipped_qty) - Number(i.returned_qty)})`}><input className="input" type="number" min="0" max={Number(i.shipped_qty) - Number(i.returned_qty)} value={rq[i.id] ?? ''} onChange={(e) => setRq({ ...rq, [i.id]: e.target.value })} /></Field>))}</div>
+      <div className="flex flex-wrap gap-2 items-end"><Field label="Condition"><select className="input" value={rc} onChange={(e) => setRc(e.target.value as any)}><option value="restock">Restock</option><option value="damaged">Damaged (write off)</option><option value="expired">Expired (write off)</option></select></Field>
+        <Field label={t('reason')}><input className="input" value={rr} onChange={(e) => setRr(e.target.value)} /></Field><label className="text-sm flex gap-1 items-center"><input type="checkbox" checked={rs} onChange={(e) => setRs(e.target.checked)} />Refund shipping</label>
+        <button className="btn btn-danger" disabled={a.busy || rr.length < 2 || !Object.values(rq).some((v) => Number(v) > 0)} onClick={() => act('return', { reason: rr, refundShipping: rs, idempotencyKey: crypto.randomUUID(), lines: Object.entries(rq).filter(([, v]) => Number(v) > 0).map(([id, v]) => ({ orderItemId: Number(id), qty: Number(v), condition: rc })) })}>Create return</button></div></div>}
     <div className="card"><h2 className="font-semibold mb-2">{t('timeline')}</h2><ul className="space-y-1 text-sm">{events.map((e: any) => <li key={e.id}><span className="text-navy-700">{fmtDate(e.at, locale)}</span> — {e.kind} {e.user_name ? `(${e.user_name})` : ''}</li>)}</ul></div></div>); }}</Async>);
 }

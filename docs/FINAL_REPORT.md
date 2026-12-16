@@ -11,13 +11,13 @@ Core (divisions, warehouses, RBAC, users/sessions, audit, settings, currencies, 
 ## 3. Modules — completion
 | Module | Backend | UI | Notes |
 |---|---|---|---|
-| Inventory (shared ledger, reservations, FEFO, bundles, transfers, adjustments, counts, valuation) | DONE+TESTED | PARTIAL (stock view, receive, transfer approve/ship/receive) | no UI to *create* transfers/adjustments/counts |
+| Inventory (shared ledger, reservations, FEFO, bundles, transfers, adjustments, counts, valuation) | DONE+TESTED | DONE (stock, receive, transfer create/approve/ship/receive, adjustments + approval, stock count) | UI forms verified in E2E: adjustment; the others are manually exercised only |
 | Orders (11 statuses, partial shipment, delivery, RTO, cancel, expiry job) | DONE+TESTED | DONE (list, create, detail + actions) | |
-| Payments (COD, manual, online adapter, partial/refunds, reconciliation, settlements) | DONE+TESTED | PARTIAL (view + order-level record/refund/COD collect) | no UI for settlement posting |
-| Accounting (journals, AP/AR, TB, P&L, balance sheet, cash flow, GL, period close, division P&L) | DONE+TESTED | PARTIAL (read-only reports) | no UI for expenses/manual journals/period close |
-| Purchasing (PO, partial receipts → AP, supplier payments) | DONE+TESTED | PARTIAL (lists only) | no UI forms |
-| Returns / refunds (restock, damaged, partial) | DONE+TESTED | NOT BUILT | API: `POST /api/orders/{id}/return` |
-| Marketing (campaigns, manual metrics, ROAS/CPA, spend → books) | DONE+TESTED | PARTIAL (read) | |
+| Payments (COD, manual, online adapter, partial/refunds, reconciliation, settlements) | DONE+TESTED | DONE (record/refund/COD collect, COD + online settlement forms) | settlement forms not covered by the browser test |
+| Accounting (journals, AP/AR, TB, P&L, balance sheet, cash flow, GL, period close, division P&L) | DONE+TESTED | DONE (reports + expense, cash↔bank transfer, manual journal, reversal, period close, entries list) | E2E covers the expense form; others manual |
+| Purchasing (PO, partial receipts → AP, supplier payments) | DONE+TESTED | DONE (supplier, PO, receipt, payment forms) | E2E covers supplier → PO → receipt → AP → overpayment refusal; one-line POs only in the UI |
+| Returns / refunds (restock, damaged, partial) | DONE+TESTED | DONE (order page form) | E2E: partial return, 25 000 refunded |
+| Marketing (campaigns, manual metrics, ROAS/CPA, spend → books) | DONE+TESTED | DONE (campaign, metrics, ad-spend forms) | forms manually exercised only |
 | Dashboard / reports (KPIs, filters, division P&L, employee performance) | DONE+TESTED | DONE (employee performance has no page) | drill-down = links to lists only |
 | CRM (customers, LTV, classification) | PARTIAL | PARTIAL | profile API exists; segmentation/follow-ups NOT BUILT |
 | Customer service cases, tasks, employees | schema only | NOT BUILT | **no service/API code** |
@@ -26,7 +26,7 @@ Core (divisions, warehouses, RBAC, users/sessions, audit, settings, currencies, 
 | E-commerce API (`/api/v1`) | DONE (E2E-checked) | key management in Settings | |
 | i18n Arabic(RTL, default)/English | — | DONE (UI chrome); product/customer data is as entered | |
 
-## 4. Workflows verified by automated tests (24 Vitest integration tests on real PostgreSQL + 1 Playwright smoke run)
+## 4. Workflows verified by automated tests (28 Vitest integration tests on real PostgreSQL + 1 Playwright smoke run)
 * COD: create → confirm (reserve) → ship → deliver → collect → settle; books balanced, AR sub-ledger = control account, inventory ledger consistent.
 * **Concurrency**: 8 concurrent orders for the last unit → exactly 1 confirms; 12 for 5 units → 5; no negative stock. Duplicate order submissions (idempotency key) → 1 order. 5 concurrent duplicate payment webhooks → 1 payment.
 * Online payment: attempt, signed webhook, forged signature, amount mismatch, unsigned event, idempotent replays; stock reserved on payment.
@@ -37,7 +37,7 @@ Core (divisions, warehouses, RBAC, users/sessions, audit, settings, currencies, 
 * Dashboard visibility by permission; campaign ROAS.
 * E2E (real browser, production build): login, Arabic RTL default, create order in UI, confirm, stock reserved (5 on hand / 4 available), website API idempotency, invalid API key, all pages render without console errors; desktop + mobile screenshots checked.
 
-Bugs found by these tests and fixed: lockout counter rolled back with the failed-login transaction; untyped SQL params; missing permission names (`purchasing.pay/receive`); wrong column names in API queries.
+Bugs found by these tests and fixed (latest round: finance/inventory/supplier actions lacked server-side permission checks; ledger rounding could make a delivery journal unbalanced and block delivery; missing i18n keys crashed the finance page): lockout counter rolled back with the failed-login transaction; untyped SQL params; missing permission names (`purchasing.pay/receive`); wrong column names in API queries.
 
 ## 5. Payment integrations
 * COD, bank transfer, manual wallet: **working** (manual confirmation).
@@ -54,7 +54,7 @@ See `ARCHITECTURE.md`: one ledger per variant/warehouse/batch, reservations, DB-
 RBAC with division/warehouse scopes, audit log, scrypt, hashed session & API keys, CSRF origin check, lockout, rate limits, security headers, RLS deny-by-default, no secrets in DB, webhook signature verification, append-only ledgers.
 
 ## 9. Known limitations / not done (read this)
-* Missing UI/APIs listed in §3 (returns UI, expense/journal/PO/transfer/adjustment/count forms, settlement posting, user/role admin, service cases, tasks, employees).
+* Still missing (§3): user/role admin UI, customer service cases, tasks, employees (no service code), CRM follow-ups. UI forms are single-line (one product per PO / transfer / count form).
 * RLS policies are deny-all; the app's DB role bypasses them, so authorisation is enforced **in application code only**. If you adopt Supabase client-side access, real per-role policies must be written.
 * Page access gating is client-side (APIs are enforced server-side; page shells contain no data). No Next `proxy` middleware yet.
 * Multi-currency: tables for currencies/FX exist but orders/accounting operate in IQD only.

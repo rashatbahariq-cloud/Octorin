@@ -147,3 +147,43 @@ describe('permissions', () => {
   });
   it('inventory role cannot create orders', () => { expect(() => need(role('inventory'), 'orders.create')).toThrow(); });
 });
+
+describe('finance permissions are enforced in the service layer', () => {
+  const sales: Actor = { userId: 1, perms: new Set(ROLE_DEFS.sales.perms), allScopes: true, divisionIds: [], warehouseIds: [] };
+  it('non-finance users cannot post expenses, manual journals, reversals, transfers or close periods', async () => {
+    const A = await import('../src/server/services/accounting');
+    await expect(withTx((tx) => A.recordExpense(tx, sales, { accountCode: 'general_expense', paidFrom: 'cash', amount: 1, description: 'x' }))).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(withTx((tx) => A.postManualJournal(tx, sales, { memo: 'x', lines: [] }))).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(withTx((tx) => A.reverseEntry(tx, 1, sales, 'x'))).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(withTx((tx) => A.transferCash(tx, sales, { from: 'cash', to: 'bank', amount: 1 }))).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(withTx((tx) => A.closePeriod(tx, sales, '2026-01-01', '2026-01-31'))).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+  it('a finance user can post an expense; it balances against cash', async () => {
+    const A = await import('../src/server/services/accounting');
+    const fin: Actor = { userId: null, perms: new Set(ROLE_DEFS.finance.perms), allScopes: true, divisionIds: [], warehouseIds: [] };
+    await withTx((tx) => A.recordExpense(tx, fin, { accountCode: 'general_expense', paidFrom: 'cash', amount: 1500, description: 'office' }));
+    expect((await withTx((tx) => A.trialBalance(tx))).balanced).toBe(true);
+  });
+});
+
+describe('ledger rounding', () => {
+  it('delivery with a fractional moving-average cost posts a balanced journal (regression: 62666.6666 vs 62666.667)', async () => {
+    const div = divs[0], wh = whs[0];
+    const p = await product({ div, wh, stock: 1, cost: 9000, price: 25000 });
+    await withTx(async (tx) => { const { receiveStock } = await import('../src/server/services/inventory'); await receiveStock(tx, actor, { variantId: p.variantId, warehouseId: wh, qty: 2, unitCost: 3000 }); }); // avg 5000
+    await withTx(async (tx) => { const { receiveStock } = await import('../src/server/services/inventory'); await receiveStock(tx, actor, { variantId: p.variantId, warehouseId: wh, qty: 1, unitCost: 1 }); }); // avg 3000.25 → fractional
+    const o = await order(div, p.variantId, 3, { shippingFee: 0 });
+    await withTx(async (tx) => { await confirmOrder(tx, actor, o.id); await startPreparing(tx, actor, o.id); await markReady(tx, actor, o.id); });
+    const s = await withTx((tx) => shipOrder(tx, actor, o.id, { providerId: I.ship }));
+    await withTx((tx) => deliverShipment(tx, actor, s.shipmentId));
+    expect((await assertBooksIntact()).balanced).toBe(true);
+    const gt = await withTx((tx) => q1<any>(tx, `SELECT COALESCE(sum(l.debit-l.credit),0) b FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id JOIN accounts a ON a.id=l.account_id WHERE a.system_key='goods_in_transit' AND e.source_id IN ($1,$2)`, [String(s.shipmentId), String(s.shipmentId)]));
+    expect(D(gt.b).toNumber()).toBe(0); // goods-in-transit clears exactly
+  });
+  it('postJournal rejects a real imbalance but absorbs only sub-unit rounding', async () => {
+    const A = await import('../src/server/services/accounting');
+    await expect(withTx((tx) => A.postJournal(tx, { memo: 'x', sourceType: 't', sourceId: uniq('a'), lines: [{ account: 'cash', debit: 100 }, { account: 'bank', credit: 99 }] }))).rejects.toMatchObject({ code: 'UNBALANCED_ENTRY' });
+    const r = await withTx((tx) => A.postJournal(tx, { memo: 'x', sourceType: 't', sourceId: uniq('b'), lines: [{ account: 'cash', debit: '10.0004' }, { account: 'bank', credit: '10.0006' }] }));
+    expect(r?.created).toBe(true);
+  });
+});

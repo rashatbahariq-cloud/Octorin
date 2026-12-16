@@ -9,7 +9,7 @@ const ok = (m) => console.log('ok  -', m);
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ar-IQ' });
 const page = await ctx.newPage();
-const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && !/status of 409/.test(m.text()) && errors.push(m.text())); // 409s are the app correctly refusing invalid actions in this test
 const H = { origin: BASE, 'content-type': 'application/json' };
 const post = async (u, body) => { const r = await ctx.request.post(BASE + u, { data: body, headers: H }); const j = await r.json(); if (!r.ok()) throw new Error(`${u}: ${JSON.stringify(j)}`); return j; };
 const get = async (u) => (await ctx.request.get(BASE + u)).json();
@@ -56,6 +56,48 @@ const body = { externalId: 'web-' + sku, divisionId: div.id, customer: { name: '
 const [r1, r2] = [await apiPost(body), await apiPost(body)];
 r1.orderId && r1.orderId === r2.orderId && r2.duplicate ? ok('website order is idempotent') : fail('api dup ' + JSON.stringify([r1, r2]));
 const badKey = await fetch(BASE + '/api/v1/catalog', { headers: { authorization: 'Bearer nope' } }); badKey.status === 401 ? ok('invalid API key rejected') : fail('bad key ' + badKey.status);
+
+// ---- new forms, driven through the real UI ----
+const form = (title) => page.locator('form', { has: page.locator('h2', { hasText: new RegExp('^' + title.replace('$', '') + (title.endsWith('$') ? '$' : '')) }) });
+const settle = () => page.waitForLoadState('networkidle').then(() => page.waitForTimeout(600));
+// 1. expense (finance → post)
+await page.goto(BASE + '/finance'); await page.getByRole('button', { name: /post/ }).click();
+let f = form('Expense'); await f.locator('input[type=number]').first().fill('7500'); await f.locator('input').nth(1).fill('e2e office'); await f.locator('button.btn-gold').click(); await settle();
+(await f.innerText()).includes('Expense posted') ? ok('expense form posts') : fail('expense form: ' + (await f.innerText()).slice(-120));
+let tb = await get('/api/accounting?report=trial'); tb.balanced ? ok('trial balance still balanced after expense') : fail('TB unbalanced');
+// 2. supplier → PO → receipt → pay (purchasing)
+await page.goto(BASE + '/purchasing'); await settle();
+const supName = 'E2E Supplier ' + Date.now();
+f = form('Supplier$'); await f.locator('input').first().fill(supName); await f.locator('button.btn-gold').click(); await settle();
+(await page.locator('body').innerText()).includes('Supplier created') ? ok('supplier form') : fail('supplier form');
+await page.reload(); await settle();
+f = form('New purchase order'); await f.locator('select').nth(0).selectOption({ label: supName }); await f.locator('select').nth(1).selectOption({ index: 1 });
+const vopts = await f.locator('select').nth(2).locator('option').allTextContents(); await f.locator('select').nth(2).selectOption({ index: vopts.findIndex((t) => t.includes(sku)) });
+await f.locator('input[type=number]').nth(0).fill('10'); await f.locator('input[type=number]').nth(1).fill('3000'); await f.locator('button.btn-gold').click(); await settle();
+(await page.locator('body').innerText()).includes('PO created') ? ok('purchase order form') : fail('PO form');
+await page.reload(); await settle();
+f = form('Goods receipt'); const lopts = await f.locator('select').first().locator('option').allTextContents(); await f.locator('select').first().selectOption({ index: lopts.findIndex((t) => t.includes(sku)) });
+await f.locator('input[type=number]').fill('4'); await f.locator('button.btn-gold').click(); await settle();
+(await page.locator('body').innerText()).includes('Goods received') ? ok('goods receipt form') : fail('receipt form');
+const ap = await get('/api/purchasing'); const supRow = ap.payables.find((x) => x.name === supName); Number(supRow?.outstanding) === 12000 ? ok('payable = 4 × 3000 = 12000') : fail('AP ' + JSON.stringify(supRow));
+await page.reload(); await settle();
+f = form('Pay supplier'); await f.locator('select').first().selectOption({ label: new RegExp(supName).source }).catch(async () => { const o = await f.locator('select').first().locator('option').allTextContents(); await f.locator('select').first().selectOption({ index: o.findIndex((t) => t.includes(supName)) }); });
+await f.locator('input[type=number]').fill('99999'); await f.locator('button.btn-gold').click(); await settle();
+(await f.innerText()).toLowerCase().includes('exceeds') ? ok('overpayment refused in UI') : fail('overpay not refused: ' + (await f.innerText()).slice(-150));
+// 3. adjustment with reason (inventory)
+await page.goto(BASE + '/inventory'); await settle();
+f = form('Stock adjustment'); const iopts = await f.locator('select').nth(0).locator('option').allTextContents(); await f.locator('select').nth(0).selectOption({ index: iopts.findIndex((t) => t.includes(sku)) });
+await f.locator('select').nth(1).selectOption({ index: 1 }); await f.locator('input[type=number]').fill('-1'); await f.locator('input:not([type=number])').last().fill('e2e shrinkage'); await f.locator('button.btn-gold').click(); await settle();
+(await page.locator('body').innerText()).includes('Adjustment submitted') ? ok('adjustment form') : fail('adjust form');
+// 4. return form on a delivered order
+const o2 = await post('/api/orders', { channel: 'website', divisionId: div.id, customer: { name: 'Ret', phone: '07705554433', governorate: 'Baghdad' }, items: [{ variantId: p.variantIds[0], qty: 2 }], paymentMethod: 'cod', shippingFee: 0 });
+await post(`/api/orders/${o2.id}/confirm`, {}); await post(`/api/orders/${o2.id}/prepare`, {}); await post(`/api/orders/${o2.id}/ready`, {});
+const sh = await post(`/api/orders/${o2.id}/ship`, { providerId: meta.shippingProviders[0].id }); await post(`/api/shipments/${sh.shipmentId}/deliver`, {}); await post(`/api/shipments/${sh.shipmentId}/cod`, { amount: 50000 });
+await page.goto(BASE + `/orders/${o2.id}`); await settle();
+f = page.locator('div.card', { has: page.locator('h2', { hasText: 'Return' }) }); await f.locator('input[type=number]').first().fill('1'); await f.locator('input:not([type=number]):not([type=checkbox])').fill('e2e wrong size'); await f.getByRole('button', { name: 'Create return' }).click(); await settle();
+const d2 = await get('/api/orders/' + o2.id); d2.order.status === 'partially_returned' && Number(d2.order.refunded_total) === 25000 ? ok('return form: partial return, 25000 refunded') : fail('return result ' + d2.order.status + ' ' + d2.order.refunded_total);
+tb = await get('/api/accounting?report=trial'); tb.balanced ? ok('trial balance balanced after all form actions') : fail('TB unbalanced at end');
+const integ = (await get('/api/inventory')).integrity; (integ.ledgerMismatches.length + integ.reservationMismatches.length) === 0 ? ok('inventory integrity OK') : fail('integrity ' + JSON.stringify(integ));
 // every top-level page renders without a client error
 for (const path of ['/', '/orders', '/products', '/inventory', '/customers', '/payments', '/finance', '/purchasing', '/marketing', '/settings', `/orders/${id}`]) {
   await page.goto(BASE + path); await page.waitForLoadState('networkidle'); const txt = await page.locator('main').innerText();

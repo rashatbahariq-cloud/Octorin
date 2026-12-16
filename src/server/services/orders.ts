@@ -315,14 +315,23 @@ export async function deliverShipment(tx: Tx, actor: Actor, shipmentId: number) 
     cogsByDiv.set(l.division_id, (cogsByDiv.get(l.division_id) ?? D(0)).plus(D(l.unit_cost).times(l.qty)));
   }
   const goodsValue = D(s.goods_value), fee = D(s.shipping_fee_charged), value = goodsValue.plus(fee);
+  // Per-division amounts are rounded to the ledger's 3 decimals; any rounding remainder is pushed onto the first division so the
+  // journal ties exactly to the amounts booked at dispatch (goods_cost) and to AR (goods_value) — never a silent imbalance.
+  const roundTo = (m: Map<number, Decimal>, total: Decimal) => {
+    const out = new Map<number, Decimal>(); let acc = D(0);
+    for (const [k, v] of m) { const r = v.toDecimalPlaces(3); out.set(k, r); acc = acc.plus(r); }
+    const first = out.keys().next().value; if (first !== undefined) out.set(first, out.get(first)!.plus(D(total).toDecimalPlaces(3).minus(acc)));
+    return out;
+  };
+  const revR = roundTo(revByDiv, goodsValue), cogsR = roundTo(cogsByDiv, D(s.goods_cost));
   const apply = Decimal.min(o.prepayment_balance, value);
   await postJournal(tx, {
     memo: `Delivery ${o.number}`, sourceType: 'shipment_delivery', sourceId: shipmentId, userId: actor.userId,
     lines: [
       { account: 'ar', debit: value, orderId: o.id, divisionId: o.division_id },
-      ...[...revByDiv.entries()].map(([d, v]) => ({ account: 'sales_revenue', credit: v, divisionId: d })),
+      ...[...revR.entries()].map(([d, v]) => ({ account: 'sales_revenue', credit: v, divisionId: d })),
       { account: 'shipping_revenue', credit: fee, divisionId: o.division_id },
-      ...[...cogsByDiv.entries()].map(([d, v]) => ({ account: 'cogs', debit: v, divisionId: d })),
+      ...[...cogsR.entries()].map(([d, v]) => ({ account: 'cogs', debit: v, divisionId: d })),
       { account: 'goods_in_transit', credit: s.goods_cost },
       { account: 'customer_prepayments', debit: apply, orderId: o.id, divisionId: o.division_id },
       { account: 'ar', credit: apply, orderId: o.id, divisionId: o.division_id },

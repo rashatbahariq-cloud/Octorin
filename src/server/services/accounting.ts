@@ -1,7 +1,7 @@
 import { Tx, q, q1 } from '../db';
 import { AppError, notFound } from '../errors';
 import { D, Decimal, Num, sum } from '../money';
-import { Actor } from '../auth/actor';
+import { Actor, need } from '../auth/actor';
 
 export interface PostLine { account: string; debit?: Num; credit?: Num; divisionId?: number | null; orderId?: number | null; supplierId?: number | null; memo?: string }
 export interface PostInput {
@@ -24,11 +24,20 @@ async function accountId(tx: Tx, ref: string, cache: Map<string, number>) {
  * Zero-amount lines are dropped; an entry that nets to nothing is not posted.
  */
 export async function postJournal(tx: Tx, p: PostInput): Promise<{ id: number; created: boolean } | null> {
+  // Ledger precision is 3 decimals. Round every line FIRST, then check the balance on what will actually be stored.
   const lines = p.lines
-    .map((l) => ({ ...l, debit: D(l.debit), credit: D(l.credit) }))
+    .map((l) => ({ ...l, debit: D(l.debit).toDecimalPlaces(3), credit: D(l.credit).toDecimalPlaces(3) }))
     .filter((l) => !l.debit.isZero() || !l.credit.isZero());
   if (lines.length === 0) return null;
-  const dr = sum(lines.map((l) => l.debit)), cr = sum(lines.map((l) => l.credit));
+  let dr = sum(lines.map((l) => l.debit)), cr = sum(lines.map((l) => l.credit));
+  if (!dr.equals(cr)) {
+    // A genuine sub-unit rounding residual (at most 0.001 per line) is absorbed by the largest line on the short side; anything bigger is a bug.
+    const diff = dr.minus(cr).abs();
+    if (diff.gt(D('0.001').times(lines.length))) throw new AppError('UNBALANCED_ENTRY', `Entry unbalanced: debit ${dr} credit ${cr}`, 500);
+    const side = dr.lt(cr) ? 'debit' : 'credit';
+    const target = lines.filter((l) => !l[side].isZero()).sort((a, b) => b[side].comparedTo(a[side]))[0] ?? lines[0];
+    target[side] = target[side].plus(diff); dr = sum(lines.map((l) => l.debit)); cr = sum(lines.map((l) => l.credit));
+  }
   if (!dr.equals(cr)) throw new AppError('UNBALANCED_ENTRY', `Entry unbalanced: debit ${dr} credit ${cr}`, 500);
   const kind = p.kind ?? 'post';
   const existing = await q1<{ id: number }>(tx, 'SELECT id FROM journal_entries WHERE source_type=$1 AND source_id=$2 AND kind=$3', [p.sourceType, String(p.sourceId), kind]);
@@ -50,6 +59,8 @@ export async function postJournal(tx: Tx, p: PostInput): Promise<{ id: number; c
 
 /** Correct a posted entry by posting its mirror image. The original is never modified. */
 export async function reverseEntry(tx: Tx, entryId: number, actor: Actor, reason: string) {
+  need(actor, 'finance.post');
+  if (!reason?.trim()) throw new AppError('REASON_REQUIRED', 'A reason is required to reverse an entry');
   const e = await q1<any>(tx, 'SELECT * FROM journal_entries WHERE id=$1', [entryId]);
   if (!e) throw notFound('Journal entry');
   const lines = await q<any>(tx, 'SELECT l.*, a.code FROM journal_lines l JOIN accounts a ON a.id=l.account_id WHERE entry_id=$1', [entryId]);
@@ -61,6 +72,7 @@ export async function reverseEntry(tx: Tx, entryId: number, actor: Actor, reason
 }
 
 export async function postManualJournal(tx: Tx, actor: Actor, input: { date?: string; memo: string; lines: PostLine[] }) {
+  need(actor, 'finance.post');
   const ref = (await q1<{ n: string }>(tx, `SELECT gen_random_uuid()::text n`))!.n;
   return postJournal(tx, { ...input, sourceType: 'manual', sourceId: ref, userId: actor.userId });
 }
@@ -68,6 +80,7 @@ export async function postManualJournal(tx: Tx, actor: Actor, input: { date?: st
 export async function recordExpense(tx: Tx, actor: Actor, i: {
   date?: string; accountCode: string; paidFrom: string; amount: Num; description: string; divisionId?: number; supplierId?: number; campaignId?: number;
 }) {
+  need(actor, 'finance.post');
   const amount = D(i.amount);
   if (amount.lte(0)) throw new AppError('INVALID_AMOUNT', 'Amount must be positive');
   const acc = await q1<any>(tx, 'SELECT id,type FROM accounts WHERE code=$1 OR system_key=$1', [i.accountCode]);
@@ -86,12 +99,15 @@ export async function recordExpense(tx: Tx, actor: Actor, i: {
 }
 
 export async function transferCash(tx: Tx, actor: Actor, i: { from: string; to: string; amount: Num; memo?: string }) {
+  need(actor, 'finance.post');
   const ref = (await q1<{ n: string }>(tx, `SELECT gen_random_uuid()::text n`))!.n;
   return postJournal(tx, { memo: i.memo ?? 'Cash transfer', sourceType: 'cash_transfer', sourceId: ref, userId: actor.userId,
     lines: [{ account: i.to, debit: i.amount }, { account: i.from, credit: i.amount }] });
 }
 
-export async function closePeriod(tx: Tx, from: string, to: string) {
+export async function closePeriod(tx: Tx, actor: Actor, from: string, to: string) {
+  need(actor, 'finance.close');
+  if (!(from <= to)) throw new AppError('INVALID_PERIOD', 'Period start must be on or before its end');
   await tx.query(`INSERT INTO fiscal_periods(starts_on, ends_on, status) VALUES ($1,$2,'closed')`, [from, to]);
 }
 
