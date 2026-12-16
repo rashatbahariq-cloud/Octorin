@@ -17,6 +17,8 @@ class FakeServer implements ApiClient {
   final List<String> pullSince = [];
 
   @override
+  Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) async => throw StateError('unexpected PATCH $path');
+  @override
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) async {
     if (offline) throw NetworkException('offline');
     if (failWith == 'auth') throw ApiException(401, 'unauthorized', 'انتهت الجلسة');

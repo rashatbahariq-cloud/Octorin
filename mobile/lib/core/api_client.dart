@@ -45,6 +45,7 @@ class MemoryTokenStore implements TokenStore {
 abstract class ApiClient {
   Future<Map<String, dynamic>> get(String path);
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body);
+  Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body);
   /// GET endpoints that answer with a JSON array.
   Future<List<dynamic>> getList(String path);
   /// Binary download (invoice PDF, scale photo).
@@ -62,6 +63,8 @@ class HttpApiClient implements ApiClient {
   Future<Map<String, dynamic>> get(String path) => _call('GET', path, null);
   @override
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) => _call('POST', path, body);
+  @override
+  Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) => _call('PATCH', path, body);
   @override
   Future<List<int>> getBytes(String path) async {
     var t = await tokens.load();
@@ -115,7 +118,11 @@ class HttpApiClient implements ApiClient {
     final uri = Uri.parse('$baseUrl$path');
     final headers = {'content-type': 'application/json', if (access != null) 'authorization': 'Bearer $access'};
     try {
-      final f = method == 'GET' ? _http.get(uri, headers: headers) : _http.post(uri, headers: headers, body: jsonEncode(body ?? {}));
+      final f = method == 'GET'
+          ? _http.get(uri, headers: headers)
+          : method == 'PATCH'
+              ? _http.patch(uri, headers: headers, body: jsonEncode(body ?? {}))
+              : _http.post(uri, headers: headers, body: jsonEncode(body ?? {}));
       return await f.timeout(timeout);
     } on TimeoutException {
       throw NetworkException('timeout');
