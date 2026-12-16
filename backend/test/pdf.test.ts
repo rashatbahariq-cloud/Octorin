@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { provision, setupApp, loginOwner, closePools } from './helpers.js';
 import { integerToArabicWords, amountInWords } from '../src/domain/arabic-words.js';
 
@@ -43,8 +45,8 @@ describe('official Arabic invoice PDF', () => {
     const r = await call('GET', `/v1/sales/${inv.id}/pdf`);
     expect(r.statusCode, r.body).toBe(200); expect(r.headers['content-type']).toBe('application/pdf');
     const buf = r.rawPayload; expect(buf.subarray(0, 5).toString()).toBe('%PDF-');
-    mkdirSync('/tmp/claude-0/s/535301967429/scratchpad', { recursive: true });
-    const f = '/tmp/claude-0/s/535301967429/scratchpad/invoice.pdf'; writeFileSync(f, buf);
+    mkdirSync(tmpdir(), { recursive: true });
+    const f = join(tmpdir(), 'invoice.pdf'); writeFileSync(f, buf);
     const text = execFileSync('pdftotext', ['-layout', f, '-']).toString();
     expect(text).toContain(inv.number);
     expect(text).toContain('850,000');

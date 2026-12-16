@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { provision, setupApp, loginOwner, closePools } from './helpers.js';
 import { invoiceTlv, decodeTlv, tlv } from '../src/pdf/qr.js';
 
@@ -8,7 +9,7 @@ let app: Awaited<ReturnType<typeof setupApp>>; let own: any;
 const call = (method: any, url: string, payload?: any) => app.inject({ method, url, headers: { authorization: `Bearer ${own.accessToken}` }, payload });
 const ok = async (p: ReturnType<typeof call>, code = 200) => { const r = await p; expect(r.statusCode, r.body).toBe(code); return r.json(); };
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-const SP = '/tmp/claude-0/s/535301967429/scratchpad';
+const SP = tmpdir();
 
 describe('e-invoice TLV', () => {
   it('encodes and decodes the five ZATCA phase-1 fields (UTF-8 lengths, not character counts)', () => {

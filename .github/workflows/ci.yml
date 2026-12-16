@@ -22,10 +22,8 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright-core install --with-deps chromium
-      - run: npx vitest run test/ticket.test.ts
-        env: { TEST_LOG: "1" }
-        continue-on-error: true
       - run: npx vitest run
+        env: { CHROMIUM_PATH: '' }
   web:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: web } }
