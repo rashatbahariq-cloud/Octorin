@@ -1,0 +1,7 @@
+{$DOMAIN} {
+	encode gzip
+	# /api/jobs/* are cron endpoints (protected by CRON_SECRET) and are only reachable inside the compose network
+	@jobs path /api/jobs/*
+	respond @jobs 404
+	reverse_proxy app:3000
+}

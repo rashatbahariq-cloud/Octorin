@@ -1,0 +1,40 @@
+# Production stack: Postgres + app + Caddy (automatic HTTPS) + cron runner.
+# Usage: cp deploy/env.production.example .env  → edit → docker compose up -d --build
+services:
+  db:
+    image: postgres:16
+    restart: always
+    environment:
+      POSTGRES_USER: tboo
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_DB: tboo
+      TZ: Asia/Baghdad
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U tboo -d tboo"], interval: 5s, retries: 10 }
+  app:
+    build: .
+    restart: always
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://tboo:${DB_PASSWORD}@db:5432/tboo
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET in .env}
+      PAYMENT_GATEWAY_SECRET: ${PAYMENT_GATEWAY_SECRET:-}
+      PAYMENT_GATEWAY_CHECKOUT_URL: ${PAYMENT_GATEWAY_CHECKOUT_URL:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      TZ: Asia/Baghdad
+  caddy:
+    image: caddy:2
+    restart: always
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment: { DOMAIN: "${DOMAIN:?set DOMAIN in .env}" }
+    volumes: [./deploy/Caddyfile:/etc/caddy/Caddyfile:ro, caddydata:/data, caddyconfig:/config]
+  cron:
+    image: curlimages/curl:8.10.1
+    restart: always
+    depends_on: [app]
+    environment: { CRON_SECRET: "${CRON_SECRET}" }
+    volumes: [./deploy/cron.sh:/cron.sh:ro]
+    entrypoint: ["sh", "/cron.sh"]
+volumes: { dbdata: {}, caddydata: {}, caddyconfig: {} }
