@@ -31,7 +31,7 @@ export interface ReceiptInput {
 
 /** Goods receipt: Dr Inventory / Cr Accounts Payable (per supplier). Stock increases at moving-average cost. */
 export async function receiveGoods(tx: Tx, actor: Actor, i: ReceiptInput) {
-  need(actor, 'purchasing.receive');
+  need(actor, 'purchasing.manage');
   if (i.idempotencyKey) {
     const ex = await q1<any>(tx, 'SELECT id, number FROM purchase_receipts WHERE idempotency_key=$1', [i.idempotencyKey]);
     if (ex) return { id: ex.id as number, number: ex.number as string, duplicate: true };
@@ -79,7 +79,7 @@ export async function receiveGoods(tx: Tx, actor: Actor, i: ReceiptInput) {
 
 /** Pay a supplier: Dr AP / Cr cash|bank. Cannot overpay what is owed. */
 export async function paySupplier(tx: Tx, actor: Actor, i: { supplierId: number; amount: Num; from: 'cash' | 'bank'; reference?: string; idempotencyKey?: string }) {
-  need(actor, 'purchasing.pay');
+  need(actor, 'finance.post');
   if (i.idempotencyKey) {
     const ex = await q1<any>(tx, 'SELECT id FROM supplier_payments WHERE idempotency_key=$1', [i.idempotencyKey]);
     if (ex) return { id: ex.id as number, duplicate: true };

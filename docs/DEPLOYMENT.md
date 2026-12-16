@@ -1,0 +1,11 @@
+# Deployment
+
+1. Provision PostgreSQL ≥ 14 (managed Postgres or Supabase's database; the app uses a plain `DATABASE_URL`). Create a role for the app.
+2. Set env vars (see `.env.example`). Use TLS in front (HTTPS) — session cookies are `Secure` when `NODE_ENV=production`.
+3. `npm ci && npm run migrate && ADMIN_EMAIL=… ADMIN_PASSWORD=… npm run seed && npm run build && npm start` (or run on Vercel/containers; the app is stateless, all state is in Postgres). Migrations are forward-only and tracked in `schema_migrations`.
+4. Create an e-commerce API key in **Settings → E-commerce API clients** and give it to the website team. Website integration contract:
+   * `GET /api/v1/catalog` — products + live availability.
+   * `POST /api/v1/orders` — body `{externalId, divisionId, customer{name,phone,governorate,…}, items[{variantId,qty}], paymentMethod}`; idempotent on `externalId` / `Idempotency-Key`. Prices come from the ERP.
+   * `GET /api/v1/orders/{externalId}`, `POST /api/v1/orders/{externalId}/cancel`.
+5. Online payments: implement/configure the provider mapping in `src/server/services/payments.ts` (`adapters`), then set `PAYMENT_GATEWAY_SECRET` and `PAYMENT_GATEWAY_CHECKOUT_URL` and point the provider's callback to `/api/webhooks/payments/<provider>`. Until then the UI reports the integration as NOT CONFIGURED and staff confirm payments manually.
+6. Schedule `POST /api/jobs/expire-unpaid` every ~10 min with `Authorization: Bearer $CRON_SECRET` (cancels unpaid online orders past `orders.online_reservation_minutes` and releases their stock).

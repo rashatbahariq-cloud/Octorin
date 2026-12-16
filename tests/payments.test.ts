@@ -104,3 +104,18 @@ describe('returns', () => {
     expect(b.balanced).toBe(true); expect(b.arControl.toString()).toBe(b.arSub.toString());
   });
 });
+
+describe('unpaid online order expiry', () => {
+  it('cancels stale unpaid online orders and frees reserved stock; leaves paid/recent ones', async () => {
+    const { expireUnpaidOrders } = await import('../src/server/services/orders');
+    const p = await product({ div, wh, stock: 3 });
+    const stale = await online(p.variantId, 1); const fresh = await online(p.variantId, 1);
+    await withTx((tx) => confirmOrder(tx, actor, stale.id));
+    await withTx((tx) => tx.query(`UPDATE orders SET created_at = now() - interval '3 hours' WHERE id=$1`, [stale.id]));
+    const n = await withTx((tx) => expireUnpaidOrders(tx, actor));
+    expect(n).toBeGreaterThanOrEqual(1);
+    expect((await withTx((tx) => getOrder(tx, actor, stale.id))).order.status).toBe('cancelled');
+    expect((await withTx((tx) => getOrder(tx, actor, fresh.id))).order.status).toBe('new');
+    expect(D((await withTx((tx) => availability(tx, p.variantId))).available).toNumber()).toBe(3);
+  });
+});
