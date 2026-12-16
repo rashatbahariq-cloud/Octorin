@@ -1,0 +1,27 @@
+name: ios-unsigned-ipa
+on:
+  workflow_dispatch:
+  push:
+    paths: ['mobile/**', '.github/workflows/ios.yml']
+jobs:
+  build:
+    runs-on: macos-14
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: 3.35.0, channel: stable }
+      - run: flutter pub get
+      - name: Generate Podfile and raise the platform (ML Kit needs iOS 15.5+)
+        run: |
+          flutter build ios --config-only --no-codesign || true
+          sed -i '' -E "s/^#? ?platform :ios, '[0-9.]+'/platform :ios, '15.5'/" ios/Podfile
+          grep -n "platform :ios" ios/Podfile
+      - name: Build (unsigned)
+        run: flutter build ios --release --no-codesign --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'https://api.example.invalid' }}
+      - name: Package .ipa (unsigned; must be re-signed to install)
+        run: |
+          mkdir -p Payload && cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr octorin-factory-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: octorin-factory-unsigned-ipa, path: mobile/octorin-factory-unsigned.ipa, retention-days: 30 }
