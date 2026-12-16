@@ -15,3 +15,4 @@ ops/.env
 *.apk
 ios-build/
 *.ipa
+*.zip
