@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:uuid/uuid.dart';
 import '../core/api_client.dart';
 import 'local_db.dart';
@@ -38,7 +39,15 @@ class SyncEngine {
     try {
       var applied = 0, dup = 0, rej = 0;
       while (db.pending.isNotEmpty) {
-        final batch = db.pending.take(batchSize).toList();
+        // a weighing carries two photos: cap the request size (server limit 12 MB) but always send at least one operation
+        final batch = <QueuedOp>[];
+        var bytes = 0;
+        for (final o in db.pending.take(batchSize)) {
+          final n = jsonEncode(o.payload).length;
+          if (batch.isNotEmpty && bytes + n > 8 * 1024 * 1024) break;
+          batch.add(o);
+          bytes += n;
+        }
         Map<String, dynamic> res;
         try {
           res = await api.post('/v1/sync/push', {

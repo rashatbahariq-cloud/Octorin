@@ -3,6 +3,7 @@ import '../sync/sync_engine.dart';
 import 'common.dart';
 import 'approvals_page.dart';
 import 'forms.dart';
+import 'offline_weight_page.dart';
 import 'sales_page.dart';
 import 'more_pages.dart';
 import 'production_page.dart';
@@ -44,8 +45,9 @@ class HomePage extends StatelessWidget {
         _tile(context, Icons.payments, 'مصروف', const ExpensePage()),
         _tile(context, Icons.request_quote, 'سند قبض من زبون', const ReceiptPage()),
         _tile(context, Icons.outbox, 'سند صرف لمورد', const VoucherPage()),
+        _tile(context, Icons.scale, 'وزنة دون اتصال (تصوير الميزان)', const OfflineWeightPage()),
         _section('تحتاج اتصالاً بالخادم'),
-        _tile(context, Icons.scale, 'الميزان — تصوير وتذاكر الوزن', const WeightsPage()),
+        _tile(context, Icons.scale, 'تذاكر الوزن واعتمادها', const WeightsPage()),
         _tile(context, Icons.receipt_long, 'فواتير البيع وملف PDF', const SalesPage()),
         _tile(context, Icons.approval, 'الموافقات المعلّقة', const ApprovalsPage()),
         _tile(context, Icons.fact_check, 'اعتماد المصروفات', const ExpenseApprovalsPage()),
