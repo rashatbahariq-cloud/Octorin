@@ -1,10 +1,14 @@
+import { renderWeeklyPdf } from '../pdf/weekly.js';
+import { generateWeeklyForTenant } from '../jobs/weekly.js';
+import { weekOf } from '../domain/weekly.js';
+import { agingReport } from '../domain/aging.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { tenantRoute, dbAudit } from '../core/http.js';
 import { D, db, tenantMoney, roundTo } from '../domain/money.js';
 import { docPaid } from '../domain/payments.js';
-import { isoDate } from '../domain/docs.js';
-import { badRequest, unprocessable } from '../errors.js';
+import { isoDate, uuid } from '../domain/docs.js';
+import { badRequest, notFound, unprocessable } from '../errors.js';
 
 // ───────────── CSV ─────────────
 /** RFC 4180-style parser (quotes, doubled quotes, CRLF/LF). Returns rows of cells. */
@@ -66,30 +70,7 @@ const KINDS = ['raw_material', 'finished_product', 'scrap', 'consumable', 'servi
 
 export function reportRoutes2(app: FastifyInstance) {
   // ───────────── aging ─────────────
-  const aging = async (ctx: any, kind: 'customer' | 'supplier', asOf: string) => {
-    const m = await tenantMoney(ctx.c);
-    const docs = (await ctx.c.query(
-      kind === 'customer'
-        ? `SELECT s.id, s.number, s.doc_date, s.total, s.exchange_rate, s.customer_id AS party, c.name_ar AS party_name, c.payment_terms_days AS terms FROM sales_invoices s JOIN customers c ON c.id=s.customer_id WHERE s.status='posted' AND s.kind='sale' AND s.doc_date <= $1`
-        : `SELECT p.id, p.number, p.doc_date, p.total, p.exchange_rate, p.supplier_id AS party, s.name_ar AS party_name, s.payment_terms_days AS terms FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.status='received' AND p.doc_date <= $1`, [asOf])).rows;
-    const buckets = ['current', 'd1_30', 'd31_60', 'd61_90', 'd90_plus'] as const;
-    const byParty = new Map<string, any>();
-    for (const d of docs) {
-      const open = D(d.total).minus(await docPaid(ctx.c, kind === 'customer' ? 'sales_invoice' : 'purchase', d.id));
-      if (open.lte(0)) continue;
-      const openBase = roundTo(open.times(d.exchange_rate), m.baseMinor);
-      const due = new Date(new Date(d.doc_date).getTime() + (d.terms ?? 0) * 86400000);
-      const late = Math.floor((new Date(asOf).getTime() - due.getTime()) / 86400000);
-      const b = late <= 0 ? 'current' : late <= 30 ? 'd1_30' : late <= 60 ? 'd31_60' : late <= 90 ? 'd61_90' : 'd90_plus';
-      const p = byParty.get(d.party) ?? { partyId: d.party, partyName: d.party_name, current: D(0), d1_30: D(0), d31_60: D(0), d61_90: D(0), d90_plus: D(0), total: D(0), invoices: [] };
-      p[b] = p[b].plus(openBase); p.total = p.total.plus(openBase);
-      p.invoices.push({ id: d.id, number: d.number, docDate: d.doc_date, openBase: openBase.toString(), daysLate: Math.max(late, 0), bucket: b });
-      byParty.set(d.party, p);
-    }
-    const rows = [...byParty.values()].sort((a, b) => b.total.cmp(a.total)).map((p) => ({ ...p, ...Object.fromEntries(buckets.map((k) => [k, p[k].toString()])), total: p.total.toString() }));
-    const totals = Object.fromEntries(buckets.map((k) => [k, rows.reduce((s, r) => s.plus(r[k]), D(0)).toString()]));
-    return { asOf, baseCurrency: m.baseCurrency, rows, totals, grandTotal: rows.reduce((s, r) => s.plus(r.total), D(0)).toString() };
-  };
+  const aging = (ctx: any, kind: 'customer' | 'supplier', asOf: string) => agingReport(ctx.c, kind, asOf);
   tenantRoute(app, 'GET', '/v1/reports/ar-aging', { perm: 'reports.view' }, async (ctx, req) => {
     const q = z.object({ asOf: isoDate.optional() }).parse(req.query);
     return aging(ctx, 'customer', q.asOf ?? new Date().toISOString().slice(0, 10));
@@ -97,6 +78,35 @@ export function reportRoutes2(app: FastifyInstance) {
   tenantRoute(app, 'GET', '/v1/reports/ap-aging', { perm: 'reports.view' }, async (ctx, req) => {
     const q = z.object({ asOf: isoDate.optional() }).parse(req.query);
     return aging(ctx, 'supplier', q.asOf ?? new Date().toISOString().slice(0, 10));
+  });
+
+  // ───────────── weekly owner report (generated automatically every Monday; owner-only: it contains profit and balances) ─────────────
+  tenantRoute(app, 'GET', '/v1/weekly-reports', { perm: 'accounting.close_period' }, async (ctx) =>
+    (await ctx.c.query(`SELECT id, week_start, week_end, generated_by, created_at, data->'sales'->>'total' AS sales_total, data->'result'->>'net' AS net FROM weekly_reports ORDER BY week_start DESC LIMIT 52`)).rows);
+  tenantRoute(app, 'GET', '/v1/weekly-reports/:id', { perm: 'accounting.close_period' }, async (ctx, req) => {
+    const { id } = z.object({ id: uuid }).parse(req.params);
+    const r = (await ctx.c.query('SELECT * FROM weekly_reports WHERE id=$1', [id])).rows[0]; if (!r) throw notFound('التقرير');
+    return r;
+  });
+  tenantRoute(app, 'GET', '/v1/weekly-reports/:id/pdf', { perm: 'accounting.close_period' }, async (ctx, req, reply) => {
+    const { id } = z.object({ id: uuid }).parse(req.params);
+    const r = (await ctx.c.query('SELECT * FROM weekly_reports WHERE id=$1', [id])).rows[0]; if (!r) throw notFound('التقرير');
+    const pdf = await renderWeeklyPdf(ctx.c, r.data);
+    await dbAudit(ctx.tenantId, { type: ctx.mode === 'support' ? 'support' : 'user', id: ctx.userId }, 'weekly_report.pdf', { id }, req.ip);
+    reply.header('content-type', 'application/pdf').header('content-disposition', `inline; filename="weekly-${r.week_start}.pdf"`).header('cache-control', 'private, no-store');
+    return reply.send(pdf) as any;
+  });
+  // on demand: the last completed week (or a chosen completed week); an existing report is returned, never overwritten
+  tenantRoute(app, 'POST', '/v1/weekly-reports', { perm: 'accounting.close_period', statusCode: 201 }, async (ctx, req) => {
+    const b = z.object({ weekStart: isoDate.optional() }).parse(req.body ?? {});
+    const today = new Date().toISOString().slice(0, 10);
+    const w = weekOf(b.weekStart ?? new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10));
+    if (b.weekStart && b.weekStart !== w.start) throw badRequest('not_monday', 'بداية الأسبوع يجب أن تكون يوم اثنين');
+    if (w.end >= today) throw unprocessable('week_not_finished', 'الأسبوع لم ينتهِ بعد');
+    const ex = (await ctx.c.query('SELECT id FROM weekly_reports WHERE week_start=$1', [w.start])).rows[0];
+    if (ex) return { id: ex.id, duplicate: true };
+    // the generator runs in its own connection/transaction (it is shared with the scheduler)
+    return { id: await generateWeeklyForTenant(ctx.tenantId, w.start, w.end, ctx.userId), duplicate: false };
   });
 
   // ───────────── profitability per item ─────────────
