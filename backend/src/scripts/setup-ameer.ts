@@ -38,11 +38,13 @@ const PROFILE = {
 // Permission sets (Q8–Q13, Q56–Q57, Q61). Owner is the only one who sees profit / balance sheet / period closing / prices & discounts.
 const COMMON = ['customers.view', 'customers.manage', 'suppliers.view', 'suppliers.manage', 'items.view', 'warehouses.view', 'inventory.view', 'inventory.count', 'inventory.transfer',
   'purchases.view', 'purchases.create', 'purchases.approve', 'purchases.receive', 'sales.view', 'sales.create', 'sales.approve',
-  'weights.view', 'weights.capture', 'weights.approve', 'weights.void', 'cash.view', 'cash.receive', 'cash.pay', 'cash.shift_close', 'expenses.create', 'expenses.approve',
+  'weights.view', 'weights.capture', 'weights.approve', 'cash.view', 'cash.receive', 'cash.pay', 'cash.shift_close', 'expenses.create', 'expenses.approve',
   'production.view', 'production.manage', 'approvals.decide', 'voice.use', 'sync.use'];
 const ROLES = {
   accountant: { nameAr: 'المحاسب', perms: COMMON },
-  deputy: { nameAr: 'معاون', perms: [...COMMON, 'cash.variance_approve', 'production.approve'] },   // Q57: cash differences approved by owner + deputies (needs 2-step login by design)
+  // Voiding an approved weight ticket: owner + deputies only. Management can allow a specific accountant by assigning this role to that user.
+  accountant_void: { nameAr: 'محاسب بصلاحية إلغاء الوزن', perms: [...COMMON, 'weights.void'] },
+  deputy: { nameAr: 'معاون', perms: [...COMMON, 'weights.void', 'cash.variance_approve', 'production.approve'] },   // Q57: cash differences approved by owner + deputies (needs 2-step login by design)
 };
 
 async function main() {

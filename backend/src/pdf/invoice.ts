@@ -42,7 +42,7 @@ export async function renderSalesInvoicePdf(c: PoolClient, invoiceId: string): P
 ${embeddedFontCss()}
 *{box-sizing:border-box} body{font-family:'NotoNaskh',serif;font-size:12.5px;color:#111;margin:0;direction:rtl}
 .head{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #111;padding-bottom:8px;margin-bottom:10px}
-.logo{max-height:70px;max-width:160px} h1{font-size:22px;margin:0 0 2px} .muted{color:#444;font-size:11.5px}
+.logo{max-height:90px;max-width:230px} h1{font-size:22px;margin:0 0 2px} .muted{color:#444;font-size:11.5px}
 .meta{display:flex;gap:16px;margin:8px 0} .meta div{flex:1;border:1px solid #bbb;padding:6px 8px;border-radius:4px}
 table{width:100%;border-collapse:collapse;margin:8px 0} th,td{border:1px solid #999;padding:5px 6px;text-align:center} th{background:#eee} td.r{text-align:right}
 .tot{width:55%;margin-inline-start:0} .tot td{text-align:right} .tot td:last-child{text-align:left;font-weight:700;direction:ltr}
