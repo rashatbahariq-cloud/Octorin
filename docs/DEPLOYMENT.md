@@ -15,6 +15,22 @@
 8. After upgrading, re-run `npm run seed` so new permissions (e.g. `employees.manage`) are attached to system roles; custom roles are never touched by the seed.
 
 ## One-server deployment with Docker (recommended starting point)
+### Quickest path: one command on a fresh VPS
+
+Any Ubuntu/Debian VPS (1 vCPU / 2 GB RAM is enough to start; a 4 GB swap helps the first build). Open ports 80 and 443.
+
+1. Get the code onto the server (pick one):
+   * private GitHub repo: `git clone https://<your-token>@github.com/rashatbahariq-cloud/Octorin.git && cd Octorin && git checkout claude/serene-dijkstra-89nt1p`
+   * or from your machine: `git archive --format=tar.gz -o tboo.tar.gz HEAD && scp tboo.tar.gz root@SERVER:~ && ssh root@SERVER 'mkdir Octorin && tar xzf tboo.tar.gz -C Octorin'`
+2. `cd Octorin && sudo ./deploy/install.sh`
+   * Without `DOMAIN` it uses a free hostname such as `203-0-113-7.sslip.io` with automatic HTTPS.
+   * With your own domain (DNS A record pointing at the server): `sudo DOMAIN=erp.example.com ./deploy/install.sh`
+3. The script installs Docker, generates random secrets (`.env`, root-only), builds and starts everything, applies migrations, creates the Owner account, schedules a daily backup, and prints the URL and the one-time owner password.
+4. Updating later: `./deploy/update.sh` (takes a safety backup first).
+
+Optional: edit `.env` to add `SMTP_URL`/`MAIL_FROM` (email) and the payment gateway values, then `docker compose up -d`.
+**Not run end to end here** (no Docker daemon in the build sandbox): the shell scripts passed syntax checks only.
+
 
 Files: `Dockerfile`, `docker-compose.yml`, `deploy/Caddyfile`, `deploy/cron.sh`, `deploy/env.production.example`, `deploy/backup.sh`.
 
