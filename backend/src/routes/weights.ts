@@ -26,7 +26,10 @@ export function weightRoutes(app: FastifyInstance) {
     const w = await load(ctx.c, id);
     const readings = (await ctx.c.query(
       `SELECT r.*, d.sha256 AS image_sha256 FROM weight_readings r JOIN documents d ON d.id=r.image_document_id WHERE r.weight_id=$1 ORDER BY r.stage DESC`, [id])).rows;
-    return { ...w, readings };
+    // factory policy (e.g. 5% of the load is deducted on sales): only a SUGGESTION shown to the approver, who can change it
+    const pol = (await ctx.c.query(`SELECT (extra->>'sale_deduction_pct') AS p FROM tenant_settings`)).rows[0]?.p;
+    const suggested = w.party_type === 'customer' && pol != null ? pol : null;
+    return { ...w, readings, suggested_deduction_pct: suggested };
   });
 
   // start a weighing: operation type + vehicle; first reading is gross or tare (either order)

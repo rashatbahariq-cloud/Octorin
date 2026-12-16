@@ -123,4 +123,14 @@ describe('weights drive documents', () => {
     const old = await ok(call('GET', `/v1/weights/${o.id}`, own.accessToken));
     expect(old.status).toBe('voided'); expect(old.void_reason).toContain(n.number);
   });
+
+  it('factory policy: suggested sale deduction is shown for customer tickets only', async () => {
+    await ok(call('PATCH', '/v1/settings', own.accessToken, { saleDeductionPct: 5 }));
+    const sale = await ok(call('POST', '/v1/weights', own.accessToken, { operationType: 'sale', vehiclePlate: 'بغداد 1', firstKind: 'gross', partyType: 'customer', partyId: cust.id }), 201);
+    expect((await ok(call('GET', `/v1/weights/${sale.id}`, own.accessToken))).suggested_deduction_pct).toBe('5');
+    const buy = await ok(call('POST', '/v1/weights', own.accessToken, { operationType: 'purchase', vehiclePlate: 'بغداد 2', firstKind: 'gross', partyType: 'supplier', partyId: supp.id }), 201);
+    expect((await ok(call('GET', `/v1/weights/${buy.id}`, own.accessToken))).suggested_deduction_pct).toBeNull();
+    await ok(call('PATCH', '/v1/settings', own.accessToken, { saleDeductionPct: null }));
+    expect((await ok(call('GET', `/v1/weights/${sale.id}`, own.accessToken))).suggested_deduction_pct).toBeNull();
+  });
 });

@@ -691,8 +691,8 @@ class MoneyToolsPage extends StatelessWidget {
 
 // ───────────── weighing helpers ─────────────
 /// Asks for an optional quality deduction (moisture / impurities) just before a weight ticket is approved.
-Future<Map<String, String>?> askDeduction(BuildContext context) async {
-  final pct = TextEditingController(), reason = TextEditingController();
+Future<Map<String, String>?> askDeduction(BuildContext context, {String? suggestedPct}) async {
+  final pct = TextEditingController(text: suggestedPct ?? ''), reason = TextEditingController(text: suggestedPct == null ? '' : 'استقطاع حسب سياسة المعمل');
   return showDialog<Map<String, String>>(
     context: context,
     builder: (c) => AlertDialog(

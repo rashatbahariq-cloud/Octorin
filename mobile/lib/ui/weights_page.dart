@@ -181,7 +181,8 @@ class _WeightDetailPageState extends State<WeightDetailPage> {
 
   Future<void> _approve() async {
     final app = Scope.of(context);
-    final q = await askDeduction(context);
+    final sp = _w?['suggested_deduction_pct']?.toString();
+    final q = await askDeduction(context, suggestedPct: (sp == null || double.tryParse(sp) == 0) ? null : sp);
     if (q == null || !mounted) return;
     final ok = await guarded(context, () => app.api.post('/v1/weights/${widget.id}/approve', q), ok: 'اعتُمدت التذكرة — الصافي محسوب من الخادم');
     if (ok != null) await _load();
