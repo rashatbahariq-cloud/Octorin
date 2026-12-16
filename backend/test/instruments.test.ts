@@ -187,6 +187,25 @@ describe('workers and payroll-lite', () => {
     const list = await ok(call('GET', '/v1/workers', own.accessToken));
     expect(list.find((x: any) => x.id === w.id).wagesDue).toBe('50000');
   });
+  it('monthly payroll sheet comes from the ledger: month movements + cumulative balances, validated month, printable PDF', async () => {
+    const m = new Date().toISOString().slice(0, 7);
+    const sheet = await ok(call('GET', `/v1/payroll?month=${m}`, own.accessToken));
+    const row = sheet.rows.find((r: any) => r.workerId === w.id);
+    expect(Number(row.days)).toBe(10); expect(Number(row.gross)).toBe(250000); expect(Number(row.advancesGiven)).toBe(50000);
+    expect(Number(row.recovered)).toBe(50000); expect(Number(row.paid)).toBe(150000);
+    expect(Number(row.netDue)).toBe(50000); expect(Number(row.advancesOutstanding)).toBe(0);
+    expect(Number(sheet.totals.gross)).toBeGreaterThanOrEqual(250000);
+    // an earlier month has no movements for this worker, and a later month carries the balance over without new movements
+    const prev = await ok(call('GET', '/v1/payroll?month=2000-01', own.accessToken));
+    expect(prev.rows.find((r: any) => r.workerId === w.id)).toBeUndefined();
+    const next = await ok(call('GET', '/v1/payroll?month=2099-12', own.accessToken));
+    const carried = next.rows.find((r: any) => r.workerId === w.id);
+    expect(Number(carried.netDue)).toBe(50000); expect(Number(carried.days)).toBe(0);
+    expect((await call('GET', '/v1/payroll?month=2026-13', own.accessToken)).statusCode).toBe(400);
+    const pdf = await call('GET', `/v1/payroll/pdf?month=${m}`, own.accessToken);
+    expect(pdf.statusCode).toBe(200); expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect(pdf.rawPayload.subarray(0, 4).toString()).toBe('%PDF');
+  });
   it('payroll requires cash.pay', async () => {
     expect((await call('POST', `/v1/workers/${w.id}/entries`, clerk.accessToken, { kind: 'attendance', days: 1 })).statusCode).toBe(403);
   });

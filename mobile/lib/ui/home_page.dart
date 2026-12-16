@@ -8,6 +8,7 @@ import 'sales_page.dart';
 import 'more_pages.dart';
 import 'production_page.dart';
 import 'purchases_page.dart';
+import 'payroll_page.dart';
 import 'users_page.dart';
 import 'weights_page.dart';
 import 'sync_page.dart';
@@ -60,6 +61,7 @@ class HomePage extends StatelessWidget {
         _tile(context, Icons.person, 'الزبائن وكشف الحساب', const PartiesPage(customers: true)),
         _tile(context, Icons.local_shipping, 'الموردون وكشف الحساب', const PartiesPage(customers: false)),
         _tile(context, Icons.event_note, 'الشيكات المؤجلة', const ChequesPage()),
+        _tile(context, Icons.payments_outlined, 'كشف الرواتب الشهري', const PayrollPage()),
         _tile(context, Icons.manage_accounts, 'المستخدمون (للمالك)', const UsersPage()),
         _tile(context, Icons.currency_exchange, 'مصارفة / استرداد / عربون', const MoneyToolsPage()),
         _tile(context, Icons.groups, 'العمال والأجور', const WorkersPage()),

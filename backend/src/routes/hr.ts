@@ -7,6 +7,9 @@ import { assertCashbox } from '../domain/scope.js';
 import { assertCashSufficient, assertSpendLimit } from '../domain/payments.js';
 import { uuid, dec, isoDate } from '../domain/docs.js';
 import { conflict, notFound, unprocessable } from '../errors.js';
+import { payrollSheet, MONTH_RE } from '../domain/payroll.js';
+import { renderPayrollPdf } from '../pdf/payroll.js';
+import { dbAudit } from '../core/http.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -118,6 +121,17 @@ export function hrRoutes(app: FastifyInstance) {
     if (!w) throw notFound('العامل');
     const entries = (await ctx.c.query('SELECT * FROM worker_entries WHERE worker_id=$1 ORDER BY entry_date, created_at', [id])).rows;
     return { worker: w, entries, ...(await workerTotals(ctx.c, id)) };
+  });
+
+  // monthly payroll sheet (JSON for the app, PDF to print and sign)
+  const monthQ = z.object({ month: z.string().regex(MONTH_RE, 'الشهر بصيغة YYYY-MM') });
+  tenantRoute(app, 'GET', '/v1/payroll', { perm: 'cash.view' }, async (ctx, req) => payrollSheet(ctx.c, monthQ.parse(req.query).month));
+  tenantRoute(app, 'GET', '/v1/payroll/pdf', { perm: 'cash.view' }, async (ctx, req, reply) => {
+    const { month } = monthQ.parse(req.query);
+    const pdf = await renderPayrollPdf(ctx.c, month);
+    await dbAudit(ctx.tenantId, { type: ctx.mode === 'support' ? 'support' : 'user', id: ctx.userId }, 'payroll.pdf', { month }, req.ip);
+    reply.header('content-type', 'application/pdf').header('content-disposition', `inline; filename="payroll-${month}.pdf"`).header('cache-control', 'private, no-store');
+    return reply.send(pdf) as any;
   });
 
   // ───────────── equipment & maintenance ─────────────

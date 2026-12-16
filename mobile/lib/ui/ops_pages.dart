@@ -1,6 +1,7 @@
 // ignore_for_file: curly_braces_in_flow_control_structures
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'payroll_page.dart';
 import 'package:uuid/uuid.dart';
 import 'common.dart';
 import 'online.dart';
@@ -296,7 +297,16 @@ class _WorkersPageState extends State<WorkersPage> {
   Widget build(BuildContext context) {
     final app = Scope.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('العمال والأجور')),
+      appBar: AppBar(
+        title: const Text('العمال والأجور'),
+        actions: [
+          IconButton(
+            tooltip: 'كشف الرواتب',
+            icon: const Icon(Icons.receipt_long),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PayrollPage())),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.person_add),
         label: const Text('عامل جديد'),
