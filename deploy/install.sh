@@ -45,11 +45,11 @@ done
 
 ADMIN_EMAIL="${ADMIN_EMAIL:-owner@${DOMAIN}}"
 if [ "$NEW_ENV" = 1 ]; then
-  ADMIN_PASSWORD="$(rand 20)Aa#1"
+  if [ -n "${ADMIN_PASSWORD:-}" ]; then SHOWPW="(the password you chose)"; else ADMIN_PASSWORD="$(rand 20)Aa#1"; SHOWPW="$ADMIN_PASSWORD"; fi
   docker compose exec -T -e ADMIN_EMAIL="$ADMIN_EMAIL" -e ADMIN_PASSWORD="$ADMIN_PASSWORD" app npm run seed
 else
   docker compose exec -T app npm run seed   # reference data only; keeps existing users
-  ADMIN_PASSWORD="(unchanged — set when first installed)"
+  SHOWPW="(unchanged — set when first installed)"
 fi
 
 # daily backup at 03:10, keeps 30 days
@@ -61,7 +61,7 @@ cat <<DONE
 ==================== DONE ====================
 URL:       https://$DOMAIN   (the HTTPS certificate can take a minute on first visit)
 Owner:     $ADMIN_EMAIL
-Password:  $ADMIN_PASSWORD
+Password:  ${SHOWPW:-$ADMIN_PASSWORD}
 Change the password after the first login. Secrets live in $(pwd)/.env (root only).
 Backups:   /var/backups/tboo (daily 03:10) — copy them OFF this server too.
 Update:    ./deploy/update.sh
