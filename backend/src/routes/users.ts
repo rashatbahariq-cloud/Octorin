@@ -164,15 +164,17 @@ export function userRoutes(app: FastifyInstance) {
     const map: Record<string, string> = { legalName: 'legal_name', address: 'address', phone: 'phone', taxNumber: 'tax_number', allowNegativeStock: 'allow_negative_stock', ocrMinConfidence: 'ocr_min_confidence', weightTolerancePct: 'weight_tolerance_pct', defaultCreditLimit: 'default_credit_limit', approvalThreshold: 'approval_threshold', dateFormat: 'date_format' };
     const before = (await ctx.c.query('SELECT * FROM tenant_settings')).rows[0];
     const set: string[] = []; const vals: unknown[] = [];
-    if (b.saleDeductionPct !== undefined) { vals.push(JSON.stringify(b.saleDeductionPct === null ? {} : { sale_deduction_pct: b.saleDeductionPct })); set.push(`extra = (extra - 'sale_deduction_pct') || $${vals.length}::jsonb`); }
+    let extraExpr = 'extra'; // one assignment to `extra`, however many keys change (a column may be assigned only once per UPDATE)
+    if (b.saleDeductionPct !== undefined) { vals.push(JSON.stringify(b.saleDeductionPct === null ? {} : { sale_deduction_pct: b.saleDeductionPct })); extraExpr = `(${extraExpr} - 'sale_deduction_pct') || $${vals.length}::jsonb`; }
     if (b.ownerWhatsapp !== undefined) {
       let n = b.ownerWhatsapp === null ? null : b.ownerWhatsapp.replace(/[\s\-()+]/g, '');
       if (n !== null) {
         if (n.startsWith('00')) n = n.slice(2); else if (/^07\d{9}$/.test(n)) n = '964' + n.slice(1);        // Iraqi mobile 07xx… → 9647xx…
         if (!/^\d{9,15}$/.test(n)) throw badRequest('invalid_phone', 'رقم واتساب غير صالح');
       }
-      vals.push(JSON.stringify(n === null ? {} : { owner_whatsapp: n })); set.push(`extra = (extra - 'owner_whatsapp') || $${vals.length}::jsonb`);
+      vals.push(JSON.stringify(n === null ? {} : { owner_whatsapp: n })); extraExpr = `(${extraExpr} - 'owner_whatsapp') || $${vals.length}::jsonb`;
     }
+    if (extraExpr !== 'extra') set.push(`extra = ${extraExpr}`);
     delete (b as any).saleDeductionPct; delete (b as any).ownerWhatsapp;
     for (const [k, v] of Object.entries(b)) if (v !== undefined) { vals.push(v); set.push(`${map[k]}=$${vals.length}`); }
     if (set.length) await ctx.c.query(`UPDATE tenant_settings SET ${set.join(', ')}`, vals);

@@ -51,6 +51,12 @@ describe('weekly owner report', () => {
     expect((await ok(call('GET', '/v1/settings', own.accessToken))).settings.extra.owner_whatsapp).toBe('9647800441677');   // unchanged after a rejected value
   });
 
+  it('several settings that live in `extra` can be saved in one request (regression: column assigned twice)', async () => {
+    await ok(call('PATCH', '/v1/settings', own.accessToken, { saleDeductionPct: 5, ownerWhatsapp: '07800441677', legalName: 'معمل الاختبار' }));
+    const s = (await ok(call('GET', '/v1/settings', own.accessToken))).settings;
+    expect(s.extra.sale_deduction_pct).toBe(5); expect(s.extra.owner_whatsapp).toBe('9647800441677'); expect(s.legal_name).toBe('معمل الاختبار');
+  });
+
   it('is visible to the owner only and never to another factory', async () => {
     const roles = await ok(call('GET', '/v1/roles', own.accessToken));
     await ok(call('POST', '/v1/users', own.accessToken, { username: 'acc1', fullName: 'محاسب', password: 'Passw0rd-xyz-1', roleIds: [roles.find((r: any) => r.code === 'accountant').id] }), 201);

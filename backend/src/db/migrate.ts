@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { config } from '../config.js';
 
-const dir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'migrations');
+const dir = process.env.MIGRATIONS_DIR ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'migrations');
 
 function ident(s: string) { return '"' + s.replace(/"/g, '""') + '"'; }
 function lit(s: string) { return "'" + s.replace(/'/g, "''") + "'"; }
@@ -28,7 +28,7 @@ export async function migrate(url = config.ownerDatabaseUrl): Promise<string[]> 
   await c.connect();
   const applied: string[] = [];
   try {
-    await ensureRoles(c);
+    if (!process.env.SKIP_ENSURE_ROLES) await ensureRoles(c); // managed Postgres: roles are provisioned out of band
     await c.query(`CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
     const done = new Set((await c.query('SELECT name FROM schema_migrations')).rows.map((r) => r.name));
     const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();

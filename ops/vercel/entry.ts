@@ -4,7 +4,7 @@ import { buildApp } from '../../backend/src/app.js';
 
 let ready: ReturnType<typeof boot> | undefined;
 async function boot() {
-  const app = await buildApp({ logger: false });
+  const app = await buildApp({ logger: true });
   await app.ready();
   return app;
 }
