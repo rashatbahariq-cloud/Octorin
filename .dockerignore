@@ -6,3 +6,7 @@ tests
 docs
 .env
 *.tsbuildinfo
+.env.local
+OWNER-LOGIN.txt
+local
+deploy

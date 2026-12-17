@@ -1,0 +1,22 @@
+# Local single-machine install (Windows/macOS/Linux with Docker Desktop). Used by local/start.* scripts.
+name: tboo-erp
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment: { POSTGRES_USER: tboo, POSTGRES_PASSWORD: "${DB_PASSWORD}", POSTGRES_DB: tboo, TZ: Asia/Baghdad }
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U tboo -d tboo"], interval: 5s, retries: 12 }
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["127.0.0.1:3000:3000"]   # only this computer can reach it
+    environment:
+      DATABASE_URL: "postgres://tboo:${DB_PASSWORD}@db:5432/tboo"
+      CRON_SECRET: "${CRON_SECRET}"
+      INSECURE_COOKIES: "1"            # plain http on localhost
+      SMTP_URL: "${SMTP_URL:-}"
+      MAIL_FROM: "${MAIL_FROM:-}"
+      TZ: Asia/Baghdad
+volumes: { dbdata: {} }

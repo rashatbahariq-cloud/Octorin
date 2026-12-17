@@ -4,3 +4,6 @@ node_modules
 .env
 .env.local
 next-env.d.ts
+
+.env.local
+OWNER-LOGIN.txt

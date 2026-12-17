@@ -9,7 +9,7 @@ export async function POST(req: Request) {
     const r = await withTx(async (tx) => { await rateLimit(tx, `login:${ip}`, 20, 300); return login(tx, b.email, b.password, ip); });
     if (!r.ok) throw r.error; // thrown AFTER commit so lockout counters persist
     const res = Response.json({ user: r.user });
-    res.headers.append('Set-Cookie', `${COOKIE}=${encodeURIComponent(r.token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${12 * 3600}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
+    res.headers.append('Set-Cookie', `${COOKIE}=${encodeURIComponent(r.token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${12 * 3600}${process.env.NODE_ENV === 'production' && process.env.INSECURE_COOKIES !== '1' ? '; Secure' : ''}`);
     return res;
   } catch (e) { return errorResponse(e); }
 }
