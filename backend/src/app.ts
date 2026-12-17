@@ -25,6 +25,7 @@ import { voiceRoutes } from './routes/voice.js';
 import { syncRoutes } from './routes/sync.js';
 import { platformRoutes } from './routes/platform.js';
 import { supportRoutes } from './routes/support.js';
+import { openingRoutes } from './routes/opening.js';
 
 export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number; webAppDir?: string } = {}) {
   const app = Fastify({ logger: opts.logger ?? config.env !== 'test', trustProxy: true, bodyLimit: 2 * 1024 * 1024 });
@@ -74,6 +75,7 @@ export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number; 
   reportRoutes2(app);
   voiceRoutes(app);
   syncRoutes(app);
+  openingRoutes(app);
   platformRoutes(app);
   supportRoutes(app);
   return app;

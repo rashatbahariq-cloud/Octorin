@@ -32,6 +32,8 @@ class ScriptedApi implements ApiClient {
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) async => Map<String, dynamic>.from(await _run('POST', path, body) as Map);
   @override
   Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) async => Map<String, dynamic>.from(await _run('PATCH', path, body) as Map);
+  @override
+  Future<Map<String, dynamic>> delete(String path) async => Map<String, dynamic>.from(await _run('DELETE', path, {}) as Map);
   final bytesRoutes = <String, List<int>>{};
   @override
   Future<List<int>> getBytes(String path) async {

@@ -9,6 +9,7 @@ import 'more_pages.dart';
 import 'production_page.dart';
 import 'purchases_page.dart';
 import 'payroll_page.dart';
+import 'opening_page.dart';
 import 'users_page.dart';
 import 'weekly_reports_page.dart';
 import 'weights_page.dart';
@@ -65,6 +66,7 @@ class HomePage extends StatelessWidget {
         _tile(context, Icons.payments_outlined, 'كشف الرواتب الشهري', const PayrollPage()),
         _tile(context, Icons.summarize, 'التقارير الأسبوعية (للمالك)', const WeeklyReportsPage()),
         _tile(context, Icons.manage_accounts, 'المستخدمون (للمالك)', const UsersPage()),
+        _tile(context, Icons.menu_book, 'الأرصدة الافتتاحية — نقل الدفاتر الورقية (للمالك)', const OpeningPage()),
         _tile(context, Icons.currency_exchange, 'مصارفة / استرداد / عربون', const MoneyToolsPage()),
         _tile(context, Icons.groups, 'العمال والأجور', const WorkersPage()),
         _tile(context, Icons.build, 'المعدات والصيانة', const EquipmentPage()),
