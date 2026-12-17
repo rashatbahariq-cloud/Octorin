@@ -46,3 +46,8 @@ Notes
 * The `cron` container calls the scheduled jobs (expire unpaid, overdue tasks, email queue) over the internal network; Caddy hides `/api/jobs/*` from the internet.
 * Updating: `git pull && docker compose up -d --build`.
 * **Not verified**: this setup was written without a Docker daemon available, so the image build and the stack have not been run end to end. The app itself (build, migrations, tests, E2E) was verified on a plain Node + Postgres setup. Expect to fix small issues on the first `docker compose up`.
+
+### Hosting on Vercel + Supabase (as deployed for this project)
+* Set on the Vercel project: `DATABASE_URL` (Supabase **pooler**, port 6543, e.g. `postgres://<role>.<ref>:<pw>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=no-verify`), `AUTO_MIGRATE=1`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CRON_SECRET`, `DB_POOL_MAX=3`.
+* With `AUTO_MIGRATE=1` each new instance applies pending migrations (embedded in `src/server/migrations.generated.ts`; run `npm run gen:migrations` after adding one), re-seeds reference data once per deployed commit, and creates the Owner if missing. Remove `ADMIN_PASSWORD` after the first successful start.
+* Vercel Hobby cron is daily only: the 5–15 minute jobs (`/api/jobs/*`) need an external scheduler (any cron service doing `POST` with `Authorization: Bearer $CRON_SECRET`) or the VPS setup above.

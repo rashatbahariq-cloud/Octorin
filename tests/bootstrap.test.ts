@@ -10,3 +10,11 @@ describe('embedded migrations', () => {
     for (const m of MIGRATIONS) expect(m.sql).toBe(readFileSync(path.join(dir, m.name), 'utf8'));
   });
 });
+
+import { withTx, q } from './helpers';
+describe('row level security', () => {
+  it('every public table has RLS enabled (deny-by-default for Supabase anon/authenticated roles)', async () => {
+    const rows = await withTx((tx) => q<any>(tx, `SELECT tablename FROM pg_tables WHERE schemaname='public' AND NOT rowsecurity`));
+    expect(rows.map((r) => r.tablename)).toEqual([]);
+  });
+});
