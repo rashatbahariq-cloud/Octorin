@@ -20,6 +20,9 @@ export const config = {
   dbHost: env.DB_HOST ?? '127.0.0.1',
   dbPort: Number(env.DB_PORT ?? 5432),
   dbName: env.DB_NAME ?? 'octorin',
+  dbUserSuffix: env.DB_USER_SUFFIX ?? '',          // e.g. '.<project-ref>' for a pooled Supabase connection
+  dbSsl: env.DB_SSL === 'true',                  // managed Postgres over TLS
+  dbPoolMax: Number(env.DB_POOL_MAX ?? 20),      // keep tiny on serverless hosts
   jwtSecret: secret('JWT_SECRET', 'dev-only-jwt-secret-change-me-0123456789'),
   platformJwtSecret: secret('PLATFORM_JWT_SECRET', 'dev-only-platform-jwt-secret-0123456789'),
   mfaEncKey: secret('MFA_ENC_KEY', 'dev-only-mfa-encryption-key-change-me'),

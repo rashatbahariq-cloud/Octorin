@@ -7,12 +7,15 @@ pg.types.setTypeParser(20, (v) => v);
 // DATE columns stay 'YYYY-MM-DD' strings (no timezone shifting of business dates).
 pg.types.setTypeParser(1082, (v) => v);
 
-const base = { host: config.dbHost, port: config.dbPort, database: config.dbName, max: 20, idleTimeoutMillis: 30_000 };
+const base = {
+  host: config.dbHost, port: config.dbPort, database: config.dbName, max: config.dbPoolMax, idleTimeoutMillis: 30_000,
+  ...(config.dbSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+};
 
 /** Tenant API: role octorin_app (NOBYPASSRLS, no ownership). */
-export const appPool = new pg.Pool({ ...base, user: 'octorin_app', password: config.appDbPassword });
+export const appPool = new pg.Pool({ ...base, user: 'octorin_app' + config.dbUserSuffix, password: config.appDbPassword });
 /** Developer Portal: role octorin_platform (platform tables only; no business-data grants). */
-export const platformPool = new pg.Pool({ ...base, max: 5, user: 'octorin_platform', password: config.platformDbPassword });
+export const platformPool = new pg.Pool({ ...base, max: Math.min(5, config.dbPoolMax), user: 'octorin_platform' + config.dbUserSuffix, password: config.platformDbPassword });
 
 export type Db = pg.PoolClient;
 
