@@ -56,5 +56,10 @@ if [ ! -f ops/.admin-created ]; then
   echo " Password (shown once, store it now): $ADMIN_PW"
   echo "------------------------------------------------------------"
 fi
+# nightly encrypted backup at 02:30 (server time), newest 14 kept in /var/backups/octorin
+chmod +x ops/backup-nightly.sh
+echo "30 2 * * * root $(pwd)/ops/backup-nightly.sh >> /var/log/octorin-backup.log 2>&1" > /etc/cron.d/octorin-backup
+chmod 644 /etc/cron.d/octorin-backup
+echo "Nightly backup scheduled: /var/backups/octorin (copy it, and ops/.env, off this server regularly)."
 echo "Factory app : https://$HOST/app/"
 echo "Next: create the factory from the Developer Portal API, then run backend/src/scripts/setup-ameer.ts (see ops/README-RUN-AR.md)."
