@@ -45,6 +45,7 @@ Map<String, dynamic> ticket({List<Map<String, dynamic>> readings = const [], Str
     {'id': 'wt1', 'number': 'WT-1', 'vehicle_plate': '12345 بغداد', 'operation_type': 'purchase', 'first_kind': 'gross', 'status': status, 'readings': readings, ...extra};
 
 void main() {
+  tallScreen();
   testWidgets('weighing: photo is stored, OCR text is sent raw, operator reviews, the SERVER net is what is displayed', (t) async {
     final api = ScriptedApi();
     var readings = <Map<String, dynamic>>[];

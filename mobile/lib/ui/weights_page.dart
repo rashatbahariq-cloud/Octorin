@@ -81,7 +81,7 @@ class _NewWeightPageState extends State<NewWeightPage> {
             onChanged: (v) => _first = v!,
           ),
           if (partyKind != null)
-            MasterDropdown(label: partyKind == 'suppliers' ? 'المورد' : 'الزبون', rows: app.db.list(partyKind), value: _party, optional: true, onChanged: (v) => _party = v),
+            MasterDropdown(label: partyKind == 'suppliers' ? 'المورد' : 'الزبون', rows: app.db.list(partyKind), value: _party, optional: true, autoSelect: false, onChanged: (v) => _party = v),
           const SizedBox(height: 16),
           FilledButton(
             onPressed: _busy

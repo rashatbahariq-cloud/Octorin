@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'dart:io';
 import 'package:octorin_factory/storage/file_byte_storage.dart';
 import 'package:octorin_factory/core/api_client.dart';
@@ -67,4 +69,15 @@ Future<LocalDb> openDb(Directory dir, {KeyValueStore? keys}) async {
   final k = keys ?? MemoryKeyValueStore();
   final key = await EncryptedJsonStore.loadOrCreateKey(k);
   return LocalDb.open(EncryptedJsonStore(FileByteStorage(File('${dir.path}/octorin.db')), key));
+}
+
+/// The home screen is now a grid of big buttons, taller than the default 800x600 test screen; give widget tests a tall one.
+void tallScreen() {
+  final b = TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    final v = b.platformDispatcher.views.first;
+    v.physicalSize = const Size(900, 7000);
+    v.devicePixelRatio = 1;
+  });
+  tearDown(() => b.platformDispatcher.views.first.resetPhysicalSize());
 }

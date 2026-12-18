@@ -22,7 +22,7 @@ class _PurchasePageState extends State<PurchasePage> with SaveToQueue {
       body: Form(
         key: _form,
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          MasterDropdown(label: 'المورد', rows: db.list('suppliers'), value: _sup, onChanged: (v) => _sup = v),
+          MasterDropdown(label: 'المورد', rows: db.list('suppliers'), value: _sup, autoSelect: false, onChanged: (v) => _sup = v),
           MasterDropdown(label: 'المخزن', rows: db.list('warehouses'), value: _wh, onChanged: (v) => _wh = v),
           MasterDropdown(label: 'الصنف', rows: db.list('items'), value: _item, onChanged: (v) => _item = v),
           TextFormField(controller: _qty, decoration: const InputDecoration(labelText: 'الكمية'), keyboardType: TextInputType.number, validator: (v) => parseAmount(v ?? '') == null ? 'أدخل كمية صحيحة' : null),
@@ -60,7 +60,7 @@ class _VoucherPageState extends State<VoucherPage> with SaveToQueue {
       body: Form(
         key: _form,
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          MasterDropdown(label: 'المورد', rows: db.list('suppliers'), value: _sup, onChanged: (v) => _sup = v),
+          MasterDropdown(label: 'المورد', rows: db.list('suppliers'), value: _sup, autoSelect: false, onChanged: (v) => _sup = v),
           MasterDropdown(label: 'الصندوق', rows: db.list('cashboxes'), value: _box, onChanged: (v) => _box = v),
           TextFormField(controller: _amount, decoration: const InputDecoration(labelText: 'المبلغ'), keyboardType: TextInputType.number, validator: (v) => parseAmount(v ?? '') == null ? 'أدخل مبلغاً صحيحاً' : null),
           const SizedBox(height: 16),

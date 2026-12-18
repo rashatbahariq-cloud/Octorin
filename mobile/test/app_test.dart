@@ -33,6 +33,7 @@ Future<void> pick(WidgetTester t, String label, String item) async {
 }
 
 void main() {
+  tallScreen();
   testWidgets('the app is right-to-left Arabic', (t) async {
     final (state, _) = await boot(loggedIn: false);
     await t.pumpWidget(FactoryApp(state: state));
@@ -68,7 +69,7 @@ void main() {
     final (state, server) = await boot();
     await t.pumpWidget(FactoryApp(state: state));
     await t.pumpAndSettle();
-    expect(find.textContaining('بانتظار الإرسال: 0'), findsOneWidget);
+    expect(find.textContaining('كل شيء مُرسل'), findsOneWidget);
     await t.tap(find.text('مصروف'));
     await t.pumpAndSettle();
     await pick(t, 'التصنيف', 'وقود وطاقة');
@@ -107,15 +108,37 @@ void main() {
     await pick(t, 'الصنف', 'مطاط');
     await t.enterText(find.widgetWithText(TextFormField, 'الكمية'), '2000');
     await t.enterText(find.widgetWithText(TextFormField, 'سعر الوحدة'), '850');
+    await t.tap(find.text('آجل'));
     await t.pumpAndSettle();
     expect(find.textContaining('البيع الآجل يحتاج تحديد زبون'), findsOneWidget);
     await t.tap(find.text('حفظ'));
     await t.pumpAndSettle();
     expect(state.db.pending, isEmpty);
-    await pick(t, 'الزبون (اختياري للبيع النقدي)', 'شركة الفرات');
+    await pick(t, 'الزبون', 'شركة الفرات');
     await t.tap(find.text('حفظ'));
     await t.pumpAndSettle();
     expect(state.db.pending.single.payload['items'], [{'itemId': 'i1', 'qty': '2000', 'unitPrice': '850'}]);
+    expect(state.db.pending.single.payload.containsKey('payment'), false);
+  });
+
+  testWidgets('a cash sale needs no customer: the paid amount and the only cashbox are filled in automatically', (t) async {
+    final (state, _) = await boot();
+    await t.pumpWidget(FactoryApp(state: state));
+    await t.pumpAndSettle();
+    await t.tap(find.text('فاتورة بيع'));
+    await t.pumpAndSettle();
+    // one warehouse, one item, one cashbox in the test data: nothing to pick
+    await t.enterText(find.widgetWithText(TextFormField, 'الكمية'), '2');
+    await t.enterText(find.widgetWithText(TextFormField, 'سعر الوحدة'), '850');
+    await t.pumpAndSettle();
+    expect(find.textContaining('يُدفع كاملًا الآن'), findsOneWidget);
+    await t.tap(find.text('حفظ'));
+    await t.pumpAndSettle();
+    final p = state.db.pending.single.payload;
+    expect(p['warehouseId'], 'w1');
+    expect((p['items'] as List).single['itemId'], 'i1');
+    expect(p['payment'], {'cashboxId': 'cb1', 'amount': '1700.00'});
+    expect(p.containsKey('customerId'), false);
   });
 
   testWidgets('rejected operations are shown to the user, not hidden', (t) async {

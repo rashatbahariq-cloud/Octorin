@@ -37,6 +37,24 @@ class AppState extends ChangeNotifier {
   Set<String>? permissions;
   bool can(String perm) => permissions?.contains(perm) ?? false;
 
+  /// Last choice made in a dropdown (warehouse, cashbox, customer…): the next form starts with it already selected, so workers tap less.
+  final _last = <String, String>{};
+  String? recall(String key) => _last[key];
+  void remember(String key, String? id) {
+    if (id == null || _last[key] == id) return;
+    _last[key] = id;
+    final k = kv;
+    if (k != null) unawaited(k.write('octorin.last', _last.entries.map((e) => '${Uri.encodeComponent(e.key)}=${e.value}').join('&')));
+  }
+
+  void _loadLast(String? raw) {
+    if (raw == null || raw.isEmpty) return;
+    for (final part in raw.split('&')) {
+      final i = part.indexOf('=');
+      if (i > 0) _last[Uri.decodeComponent(part.substring(0, i))] = part.substring(i + 1);
+    }
+  }
+
   void _setPerms(Iterable<dynamic> p) {
     permissions = p.map((e) => '$e').toSet();
     final k = kv;
@@ -45,6 +63,7 @@ class AppState extends ChangeNotifier {
 
   /// After a restart: take the saved list at once (works offline), then refresh it from the server.
   Future<void> _loadPermissions() async {
+    _loadLast(await kv?.read('octorin.last'));
     final saved = await kv?.read('octorin.perms');
     if (saved != null && saved.isNotEmpty) permissions = saved.split(',').toSet();
     notifyListeners();
@@ -117,7 +136,9 @@ class AppState extends ChangeNotifier {
     _timer?.cancel();
     await tokens.save(null);
     permissions = null;
+    _last.clear();
     await kv?.delete('octorin.perms');
+    await kv?.delete('octorin.last');
     loggedIn = false;
     notifyListeners();
   }

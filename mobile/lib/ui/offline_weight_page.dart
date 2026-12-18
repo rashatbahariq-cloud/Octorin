@@ -159,7 +159,7 @@ class _OfflineWeightPageState extends State<OfflineWeightPage> with SaveToQueue 
           ),
           TextFormField(controller: _plate, decoration: const InputDecoration(labelText: 'رقم السيارة'), validator: (v) => (v ?? '').trim().isEmpty ? 'مطلوب' : null),
           TextFormField(controller: _driver, decoration: const InputDecoration(labelText: 'اسم السائق (اختياري)')),
-          if (partyKind != null) MasterDropdown(label: partyKind == 'suppliers' ? 'المورد' : 'الزبون', rows: app.db.list(partyKind), value: _party, optional: true, onChanged: (v) => _party = v),
+          if (partyKind != null) MasterDropdown(label: partyKind == 'suppliers' ? 'المورد' : 'الزبون', rows: app.db.list(partyKind), value: _party, optional: true, autoSelect: false, onChanged: (v) => _party = v),
           DropdownButtonFormField<String>(
             initialValue: _first,
             decoration: const InputDecoration(labelText: 'ما القراءة الأولى؟'),

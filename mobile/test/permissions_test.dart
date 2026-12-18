@@ -27,28 +27,29 @@ Future<void> open(WidgetTester t, AppState s) async {
 }
 
 void main() {
+  tallScreen();
   testWidgets('a sales rep sees only the sales screens — no owner, accounting, users or payroll screens', (t) async {
     await open(t, await user({'sales.create', 'sales.view', 'customers.view', 'inventory.view', 'sync.use'}));
     expect(find.text('فاتورة بيع'), findsOneWidget);
-    expect(find.text('فواتير البيع وملف PDF'), findsOneWidget);
-    expect(find.text('الزبائن وكشف الحساب'), findsOneWidget);
+    expect(find.text('فواتير البيع'), findsOneWidget);
+    expect(find.text('الزبائن'), findsOneWidget);
     expect(find.text('أرصدة المخزون'), findsOneWidget);
-    for (final hidden in ['المستخدمون (للمالك)', 'التقارير الأسبوعية (للمالك)', 'كشف الرواتب الشهري', 'الأرصدة الافتتاحية — نقل الدفاتر الورقية (للمالك)', 'الصندوق وتسليم الوردية', 'سند صرف لمورد', 'الموافقات المعلّقة', 'الموردون وكشف الحساب', 'طلب شراء']) {
+    for (final hidden in ['المستخدمون', 'التقارير الأسبوعية', 'الرواتب', 'الأرصدة الافتتاحية', 'الصندوق', 'سند صرف لمورد', 'الموافقات المعلّقة', 'الموردون', 'طلب شراء']) {
       expect(find.text(hidden), findsNothing, reason: hidden);
     }
   });
 
   testWidgets('the owner (all permissions) sees the owner screens', (t) async {
     await open(t, await user({'users.view', 'accounting.close_period', 'accounting.post_manual', 'cash.view', 'cash.pay'}));
-    expect(find.text('المستخدمون (للمالك)'), findsOneWidget);
-    expect(find.text('التقارير الأسبوعية (للمالك)'), findsOneWidget);
-    expect(find.text('الأرصدة الافتتاحية — نقل الدفاتر الورقية (للمالك)'), findsOneWidget);
+    expect(find.text('المستخدمون'), findsOneWidget);
+    expect(find.text('التقارير الأسبوعية'), findsOneWidget);
+    expect(find.text('الأرصدة الافتتاحية'), findsOneWidget);
   });
 
   testWidgets('permissions not known yet: nothing is shown except sync (fail closed)', (t) async {
     await open(t, await user(null));
     expect(find.text('فاتورة بيع'), findsNothing);
-    expect(find.text('المستخدمون (للمالك)'), findsNothing);
+    expect(find.text('المستخدمون'), findsNothing);
     expect(find.text('مركز المزامنة'), findsOneWidget);
   });
 
