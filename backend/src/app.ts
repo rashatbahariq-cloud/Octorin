@@ -35,6 +35,7 @@ export async function buildApp(opts: { logger?: boolean; rateLimitMax?: number; 
   if (webDir) {
     await app.register(fastifyStatic, { root: path.resolve(webDir), prefix: '/app/', wildcard: false, setHeaders: (res, p) => { if (/(index\.html|flutter_service_worker\.js|manifest\.json|version\.json)$/.test(p)) res.header('cache-control', 'no-cache'); } });
     app.get('/app', (_req, reply) => reply.redirect('/app/'));
+    app.get('/', (_req, reply) => reply.redirect('/app/'));          // the bare address opens the app
     // CanvasKit needs WebAssembly and the bootstrap script is inline; everything else stays same-origin
     app.addHook('onSend', async (req, reply) => {
       if (req.url.startsWith('/app')) reply.header('content-security-policy', "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
