@@ -14,24 +14,36 @@ class ApprovalsPage extends StatelessWidget {
         load: () => app.api.getList('/v1/approvals'),
         empty: 'لا توجد موافقات معلّقة',
         itemBuilder: (c, a, reload) => Card(
-          child: ListTile(
-            title: Text('${a['entity_type']}${a['amount'] != null ? ' — ${fmt(double.parse('${a['amount']}'))}' : ''}'),
-            subtitle: Text('${a['requested_at'] ?? ''}'.split('T').first),
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(
-                tooltip: 'رفض',
-                icon: const Icon(Icons.close, color: Colors.red),
-                onPressed: () async {
-                  if (await guarded(c, () => app.api.post('/v1/approvals/${a['id']}/decide', {'approve': false}), ok: 'رُفض الطلب') != null) reload();
-                },
-              ),
-              IconButton(
-                tooltip: 'موافقة',
-                icon: const Icon(Icons.check, color: Colors.green),
-                onPressed: () async {
-                  if (await guarded(c, () => app.api.post('/v1/approvals/${a['id']}/decide', {'approve': true}), ok: 'تمت الموافقة') != null) reload();
-                },
-              ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(_kind('${a['entity_type']}'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              if (a['amount'] != null) Text(fmt(double.parse('${a['amount']}')), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+              Text('طُلب في ${'${a['requested_at'] ?? ''}'.split('T').first}', style: const TextStyle(fontSize: 15)),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.check),
+                    style: FilledButton.styleFrom(backgroundColor: Colors.green.shade700),
+                    onPressed: () async {
+                      if (await guarded(c, () => app.api.post('/v1/approvals/${a['id']}/decide', {'approve': true}), ok: 'تمت الموافقة') != null) reload();
+                    },
+                    label: const Text('موافقة'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.close),
+                    style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+                    onPressed: () async {
+                      if (await guarded(c, () => app.api.post('/v1/approvals/${a['id']}/decide', {'approve': false}), ok: 'رُفض الطلب') != null) reload();
+                    },
+                    label: const Text('رفض'),
+                  ),
+                ),
+              ]),
             ]),
           ),
         ),
@@ -39,6 +51,12 @@ class ApprovalsPage extends StatelessWidget {
     );
   }
 }
+
+const _kinds = {
+  'expense': 'مصروف', 'purchase': 'طلب شراء', 'sales_invoice': 'فاتورة بيع', 'manual_journal': 'قيد محاسبي يدوي', 'weight': 'تذكرة وزن', 'payment': 'سند صرف',
+  'weekly_report': 'تقرير أسبوعي', 'cash_shift': 'فرق صندوق', 'production': 'أمر إنتاج', 'cheque': 'شيك', 'refund': 'استرداد',
+};
+String _kind(String t) => _kinds[t] ?? t;
 
 /// In-app notification centre built from live state: operations the server rejected, queue length, pending approvals.
 /// NOTE: there is no push notification service connected (that needs FCM/APNs credentials); this is what the user sees when opening the app.

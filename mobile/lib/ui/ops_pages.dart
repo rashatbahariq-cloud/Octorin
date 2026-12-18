@@ -13,9 +13,13 @@ class FieldSpec {
     this.label, {
     this.number = false,
     this.required = true,
+    this.initial,
+    this.date = false,
   });
   final String key, label;
-  final bool number, required;
+  final bool number, required, date;
+  /// pre-filled value (e.g. a due date 30 days ahead) so the user only changes it when it is different
+  final String? initial;
 }
 
 Future<Map<String, String>?> askFields(
@@ -23,7 +27,7 @@ Future<Map<String, String>?> askFields(
   String title,
   List<FieldSpec> fields,
 ) {
-  final ctl = {for (final f in fields) f.key: TextEditingController()};
+  final ctl = {for (final f in fields) f.key: TextEditingController(text: f.initial ?? '')};
   return showDialog<Map<String, String>>(
     context: context,
     builder: (c) => AlertDialog(
@@ -32,14 +36,28 @@ Future<Map<String, String>?> askFields(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final f in fields)
-              TextField(
-                controller: ctl[f.key],
-                keyboardType: f.number
-                    ? const TextInputType.numberWithOptions(decimal: true)
-                    : TextInputType.text,
-                decoration: InputDecoration(
-                  labelText: f.label + (f.required ? '' : ' (اختياري)'),
+            for (var i = 0; i < fields.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: TextField(
+                  controller: ctl[fields[i].key],
+                  autofocus: i == 0,
+                  style: TextStyle(fontSize: fields[i].number ? 24 : 18, fontWeight: fields[i].number ? FontWeight.bold : FontWeight.normal),
+                  keyboardType: fields[i].number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+                  decoration: InputDecoration(
+                    labelText: fields[i].label + (fields[i].required ? '' : ' (اختياري)'),
+                    suffixIcon: fields[i].date
+                        ? IconButton(
+                            tooltip: 'اختيار من التقويم',
+                            icon: const Icon(Icons.calendar_month),
+                            onPressed: () async {
+                              final cur = DateTime.tryParse(ctl[fields[i].key]!.text) ?? DateTime.now();
+                              final d = await showDatePicker(context: c, initialDate: cur, firstDate: DateTime(2020), lastDate: DateTime(2100));
+                              if (d != null) ctl[fields[i].key]!.text = d.toIso8601String().substring(0, 10);
+                            },
+                          )
+                        : null,
+                  ),
                 ),
               ),
           ],
@@ -66,6 +84,17 @@ Future<Map<String, String>?> askFields(
 Future<String?> pickMaster(
   BuildContext context,
   String title,
+  List<Map<String, dynamic>> rows, {
+  bool autoSingle = false,
+}) async {
+  // a cashbox is not a person: with only one, nobody needs to be asked
+  if (autoSingle && rows.length == 1) return rows.first['id'] as String;
+  return _pickMasterDialog(context, title, rows);
+}
+
+Future<String?> _pickMasterDialog(
+  BuildContext context,
+  String title,
   List<Map<String, dynamic>> rows,
 ) => showDialog<String>(
   context: context,
@@ -87,6 +116,8 @@ Future<String?> pickMaster(
 );
 
 // ───────────── cheques ─────────────
+String _in30() => DateTime.now().add(const Duration(days: 30)).toIso8601String().substring(0, 10);
+
 class ChequesPage extends StatefulWidget {
   const ChequesPage({super.key});
   @override
@@ -112,11 +143,11 @@ class _ChequesPageState extends State<ChequesPage> {
     final v = await askFields(
       context,
       direction == 'in' ? 'شيك مستلم' : 'شيك صادر',
-      const [
-        FieldSpec('chequeNo', 'رقم الشيك'),
-        FieldSpec('bankName', 'المصرف', required: false),
-        FieldSpec('amount', 'المبلغ', number: true),
-        FieldSpec('dueDate', 'تاريخ الاستحقاق (YYYY-MM-DD)'),
+      [
+        const FieldSpec('chequeNo', 'رقم الشيك'),
+        const FieldSpec('bankName', 'المصرف', required: false),
+        const FieldSpec('amount', 'المبلغ', number: true),
+        FieldSpec('dueDate', 'تاريخ الاستحقاق', date: true, initial: _in30()),
       ],
     );
     if (v == null || !mounted) return;
@@ -142,6 +173,7 @@ class _ChequesPageState extends State<ChequesPage> {
       context,
       'الصندوق / المصرف',
       app.db.list('cashboxes'),
+      autoSingle: true,
     );
     if (box == null || !mounted) return;
     final r = await guarded(
@@ -195,26 +227,33 @@ class _ChequesPageState extends State<ChequesPage> {
         child: RemoteList(
           load: () => app.api.getList('/v1/cheques'),
           empty: 'لا توجد شيكات',
-          itemBuilder: (c, ch, _) => ListTile(
-            leading: Icon(
-              ch['direction'] == 'in' ? Icons.call_received : Icons.call_made,
-            ),
-            title: Text(
-              '${ch['party_name'] ?? ''} — ${fmt(double.parse('${ch['amount']}'))}',
-            ),
-            subtitle: Text(
-              'شيك ${ch['cheque_no']} • استحقاق ${'${ch['due_date']}'.substring(0, 10)} • ${_status[ch['status']]}',
-            ),
-            trailing: ch['status'] == 'pending'
-                ? PopupMenuButton<String>(
-                    onSelected: (v) => v == 'clear' ? _clear(ch) : _bounce(ch),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'clear', child: Text('صرف')),
-                      PopupMenuItem(value: 'bounce', child: Text('ارتجاع')),
-                    ],
-                  )
-                : null,
-          ),
+          itemBuilder: (c, ch, _) {
+            final incoming = ch['direction'] == 'in';
+            final pending = ch['status'] == 'pending';
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    Icon(incoming ? Icons.call_received : Icons.call_made, size: 30, color: incoming ? Colors.green.shade700 : Colors.orange.shade800),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text('${ch['party_name'] ?? ''}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
+                    Chip(label: Text('${_status[ch['status']]}', style: const TextStyle(fontSize: 14))),
+                  ]),
+                  Text(fmt(double.parse('${ch['amount']}')), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                  Text('شيك ${ch['cheque_no']} • استحقاق ${'${ch['due_date']}'.substring(0, 10)} • ${incoming ? 'مستلم' : 'صادر'}', style: const TextStyle(fontSize: 15)),
+                  if (pending) ...[
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Expanded(child: FilledButton(onPressed: () => _clear(ch), child: const Text('صرف'))),
+                      const SizedBox(width: 10),
+                      Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(60), textStyle: const TextStyle(fontSize: 20, fontFamily: 'NotoNaskh')), onPressed: () => _bounce(ch), child: const Text('ارتجاع'))),
+                    ]),
+                  ],
+                ]),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -259,7 +298,7 @@ class _WorkersPageState extends State<WorkersPage> {
         FieldSpec('days', 'عدد الأيام', number: true),
       ]);
     } else {
-      box = await pickMaster(context, 'الصندوق', app.db.list('cashboxes'));
+      box = await pickMaster(context, 'الصندوق', app.db.list('cashboxes'), autoSingle: true);
       if (box == null || !mounted) return;
       v = kind == 'advance'
           ? await askFields(context, 'سلفة — ${w['name_ar']}', const [
@@ -317,30 +356,24 @@ class _WorkersPageState extends State<WorkersPage> {
         child: RemoteList(
           load: () => app.api.getList('/v1/workers'),
           empty: 'لا يوجد عمال',
-          itemBuilder: (c, w, _) => ExpansionTile(
-            title: Text('${w['name_ar']}'),
-            subtitle: Text(
-              'مستحق له: ${fmt(double.parse('${w['wagesDue']}'))} • سلف عليه: ${fmt(double.parse('${w['advancesOutstanding']}'))}',
+          itemBuilder: (c, w, _) => Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('${w['name_ar']}', style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                Text('مستحق له: ${fmt(double.parse('${w['wagesDue']}'))}', style: const TextStyle(fontSize: 18)),
+                Text('سلف عليه: ${fmt(double.parse('${w['advancesOutstanding']}'))}', style: TextStyle(fontSize: 16, color: Colors.orange.shade900)),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(child: FilledButton.tonal(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)), onPressed: () => _entry(w, 'attendance'), child: const Text('حضور'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: FilledButton.tonal(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)), onPressed: () => _entry(w, 'advance'), child: const Text('سلفة'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)), onPressed: () => _entry(w, 'payment'), child: const Text('صرف أجور'))),
+                ]),
+              ]),
             ),
-            children: [
-              Wrap(
-                spacing: 8,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => _entry(w, 'attendance'),
-                    child: const Text('حضور'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => _entry(w, 'advance'),
-                    child: const Text('سلفة'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => _entry(w, 'payment'),
-                    child: const Text('صرف أجور'),
-                  ),
-                ],
-              ),
-            ],
           ),
         ),
       ),

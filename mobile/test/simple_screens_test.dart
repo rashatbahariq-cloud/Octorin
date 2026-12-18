@@ -8,6 +8,7 @@ import 'package:octorin_factory/core/app_state.dart';
 import 'package:octorin_factory/ui/common.dart';
 import 'package:octorin_factory/ui/forms.dart';
 import 'package:octorin_factory/ui/more_pages.dart';
+import 'package:octorin_factory/ui/approvals_page.dart';
 import 'package:octorin_factory/ui/weights_page.dart';
 import 'fakes.dart';
 import 'support.dart';
@@ -86,5 +87,47 @@ void main() {
     expect(api.bodies['POST /v1/cash/shifts/open']!.single, {'cashboxId': 'cb1'});
     expect(find.text('SH-1'), findsOneWidget);
     expect(find.text('إغلاق وتسليم'), findsOneWidget);
+  });
+
+  testWidgets('inventory: search by name, negative stock is flagged in words', (t) async {
+    final api = ScriptedApi();
+    api.routes['GET /v1/inventory/balances'] = (_) => [
+          {'item_name': 'بلاستيك', 'warehouse_name': 'مخزن المواد', 'qty': '1500', 'unit_code': 'kg', 'avg_cost': '300'},
+          {'item_name': 'كارتون', 'warehouse_name': 'مخزن المواد', 'qty': '-20', 'unit_code': 'kg', 'avg_cost': '100'},
+        ];
+    final s = await app(api);
+    await show(t, s, const InventoryPage());
+    expect(find.textContaining('1,500'), findsOneWidget);
+    expect(find.textContaining('رصيد بالسالب'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'ابحث عن صنف'), 'كار');
+    await t.pumpAndSettle();
+    expect(find.text('بلاستيك'), findsNothing);
+    expect(find.text('كارتون'), findsOneWidget);
+  });
+
+  testWidgets('approvals: Arabic names and labelled approve/reject buttons that send the decision', (t) async {
+    final api = ScriptedApi();
+    api.routes['GET /v1/approvals'] = (_) => [{'id': 'a1', 'entity_type': 'expense', 'amount': '75000', 'requested_at': '2026-12-18T10:00:00Z'}];
+    api.routes['POST /v1/approvals/a1/decide'] = (_) => {'ok': true};
+    final s = await app(api);
+    await show(t, s, const ApprovalsPage());
+    expect(find.text('مصروف'), findsOneWidget);
+    expect(find.text('75,000'), findsOneWidget);
+    await t.tap(find.text('موافقة'));
+    await t.pumpAndSettle();
+    expect(api.bodies['POST /v1/approvals/a1/decide']!.single, {'approve': true});
+  });
+
+  testWidgets('transfer: the same warehouse on both sides is refused on the device', (t) async {
+    final api = ScriptedApi();
+    final s = await app(api);
+    s.db.upsertMaster('warehouses', {'id': 'w1', 'code': 'RAW', 'name_ar': 'مخزن المواد'});
+    s.db.upsertMaster('items', {'id': 'i1', 'code': 'PLS', 'name_ar': 'بلاستيك', 'unit_code': 'kg'});
+    await show(t, s, const TransferPage());
+    await t.enterText(find.widgetWithText(TextFormField, 'الكمية'), '100');
+    await t.tap(find.text('تنفيذ التحويل'));
+    await t.pumpAndSettle();
+    expect(find.text('اختر مخزنين مختلفين'), findsOneWidget);
+    expect(api.calls.where((c) => c.startsWith('POST')), isEmpty);
   });
 }

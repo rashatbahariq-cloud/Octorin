@@ -24,20 +24,18 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(find.widgetWithText(TextField, 'رقم الشيك'), '778');
     await t.enterText(find.widgetWithText(TextField, 'المبلغ'), '300000');
+    // the due date is pre-filled 30 days ahead; a cleared date blocks saving
+    await t.enterText(find.widgetWithText(TextField, 'تاريخ الاستحقاق'), '');
     await t.tap(find.text('حفظ'));
     await t.pumpAndSettle();
-    expect(api.calls.contains('POST /v1/cheques'), isFalse);       // due date still missing: nothing sent
-    await t.enterText(find.widgetWithText(TextField, 'تاريخ الاستحقاق (YYYY-MM-DD)'), '2027-01-10');
+    expect(api.calls.contains('POST /v1/cheques'), isFalse);
+    await t.enterText(find.widgetWithText(TextField, 'تاريخ الاستحقاق'), '2027-01-10');
     await t.tap(find.text('حفظ'));
     await t.pumpAndSettle();
     final b = api.bodies['POST /v1/cheques']!.single;
     expect(b['direction'], 'in'); expect(b['partyId'], 'c1'); expect(b['amount'], '300000'); expect(b['dueDate'], '2027-01-10'); expect((b['clientUuid'] as String).length, 36);
     expect(find.textContaining('شيك 778'), findsOneWidget);
-    await t.tap(find.byType(PopupMenuButton<String>));
-    await t.pumpAndSettle();
-    await t.tap(find.text('صرف'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('الصندوق الرئيسي'));
+    await t.tap(find.text('صرف'));     // one cashbox: no question asked
     await t.pumpAndSettle();
     expect(api.bodies['POST /v1/cheques/ch1/clear']!.single, {'cashboxId': 'cb1'});
   });
@@ -52,8 +50,6 @@ void main() {
     await t.tap(find.text('علي'));
     await t.pumpAndSettle();
     await t.tap(find.text('صرف أجور'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('الصندوق الرئيسي'));
     await t.pumpAndSettle();
     await t.enterText(find.widgetWithText(TextField, 'المبلغ النقدي'), '150000');
     await t.enterText(find.widgetWithText(TextField, 'استرداد من السلف (اختياري)'), '50000');

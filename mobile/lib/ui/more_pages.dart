@@ -67,23 +67,46 @@ class _StatementPageState extends State<StatementPage> {
   }
 }
 
-class InventoryPage extends StatelessWidget {
+class InventoryPage extends StatefulWidget {
   const InventoryPage({super.key});
+  @override
+  State<InventoryPage> createState() => _InventoryPageState();
+}
+
+class _InventoryPageState extends State<InventoryPage> {
+  String _q = '';
   @override
   Widget build(BuildContext context) {
     final app = Scope.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('أرصدة المخزون')),
-      body: RemoteList(
-        load: () => app.api.getList('/v1/inventory/balances'),
-        empty: 'لا توجد أرصدة',
-        itemBuilder: (c, b, _) => ListTile(
-          leading: const Icon(Icons.inventory_2),
-          title: Text('${b['item_name']}'),
-          subtitle: Text('${b['warehouse_name']} • متوسط التكلفة ${fmt(double.parse('${b['avg_cost']}'))}'),
-          trailing: Text('${double.parse('${b['qty']}')} ${b['unit_code']}'),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: TextField(style: const TextStyle(fontSize: 20), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'ابحث عن صنف'), onChanged: (v) => setState(() => _q = v.trim())),
         ),
-      ),
+        Expanded(
+          child: RemoteList(
+            load: () => app.api.getList('/v1/inventory/balances'),
+            empty: 'لا توجد أرصدة',
+            itemBuilder: (c, b, _) {
+              if (_q.isNotEmpty && !'${b['item_name']}'.contains(_q)) return const SizedBox.shrink();
+              final qty = double.parse('${b['qty']}');
+              return Card(
+                color: qty < 0 ? Colors.red.shade50 : null,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  leading: Icon(qty < 0 ? Icons.warning_amber : Icons.inventory_2, size: 32, color: qty < 0 ? Colors.red : null),
+                  title: Text('${b['item_name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  subtitle: Text('${b['warehouse_name']}${qty < 0 ? '\nرصيد بالسالب — راجع الاستلام أو الإدخال' : ''}', style: const TextStyle(fontSize: 15)),
+                  isThreeLine: qty < 0,
+                  trailing: Text('${fmt(qty)}\n${b['unit_code']}', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: qty < 0 ? Colors.red : null)),
+                ),
+              );
+            },
+          ),
+        ),
+      ]),
     );
   }
 }
@@ -108,18 +131,25 @@ class _TransferPageState extends State<TransferPage> {
       body: Form(
         key: _form,
         child: ListView(padding: const EdgeInsets.all(16), children: [
+          const Text('انقل بضاعة من مخزن إلى آخر', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 14),
           MasterDropdown(label: 'من مخزن', rows: app.db.list('warehouses'), value: _from, onChanged: (v) => _from = v),
+          const SizedBox(height: 14),
           MasterDropdown(label: 'إلى مخزن', rows: app.db.list('warehouses'), value: _to, onChanged: (v) => _to = v),
+          const SizedBox(height: 14),
           MasterDropdown(label: 'الصنف', rows: app.db.list('items'), value: _item, onChanged: (v) => _item = v),
-          TextFormField(controller: _qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكمية'), validator: (v) => parseAmount(v ?? '') == null ? 'أدخل كمية صحيحة' : null),
-          const SizedBox(height: 16),
-          FilledButton(
+          const SizedBox(height: 14),
+          TextFormField(controller: _qty, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold), keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكمية'), validator: (v) => parseAmount(v ?? '') == null ? 'أدخل كمية صحيحة' : null),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            icon: const Icon(Icons.swap_horiz),
             onPressed: () async {
               if (!_form.currentState!.validate()) return;
+              if (_from != null && _from == _to) return snack(context, 'اختر مخزنين مختلفين');
               final r = await guarded(context, () => app.api.post('/v1/stock/transfers', {'fromWarehouseId': _from, 'toWarehouseId': _to, 'lines': [{'itemId': _item, 'qty': parseAmount(_qty.text)}], 'clientUuid': _id}), ok: 'سُجّل التحويل (قد يحتاج اعتماداً حسب الصلاحيات)');
               if (r != null && context.mounted) Navigator.pop(context);
             },
-            child: const Text('تنفيذ التحويل'),
+            label: const Text('تنفيذ التحويل'),
           ),
         ]),
       ),
