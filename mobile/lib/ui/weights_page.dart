@@ -26,14 +26,18 @@ class WeightsPage extends StatelessWidget {
       body: RemoteList(
         load: () => app.api.getList('/v1/weights'),
         empty: 'لا توجد تذاكر وزن',
-        itemBuilder: (c, w, reload) => ListTile(
-          leading: const Icon(Icons.scale),
-          title: Text('${w['number']} — ${w['vehicle_plate']}'),
-          subtitle: Text('${_opAr[w['operation_type']] ?? w['operation_type']} • ${st(w['status'])}${w['net_kg'] != null ? ' • الصافي ${_kg(w['net_kg'])} كغم' : ''}'),
-          onTap: () async {
-            await Navigator.of(c).push(MaterialPageRoute(builder: (_) => WeightDetailPage(id: w['id'] as String)));
-            reload();
-          },
+        itemBuilder: (c, w, reload) => Card(
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            leading: const Icon(Icons.scale, size: 34),
+            title: Text('${w['vehicle_plate']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            subtitle: Text('${_opAr[w['operation_type']] ?? w['operation_type']} • ${st(w['status'])}${w['net_kg'] != null ? '\nالصافي ${_kg(w['net_kg'])} كغم' : ''}\n${w['number']}', style: const TextStyle(fontSize: 15)),
+            isThreeLine: true,
+            onTap: () async {
+              await Navigator.of(c).push(MaterialPageRoute(builder: (_) => WeightDetailPage(id: w['id'] as String)));
+              reload();
+            },
+          ),
         ),
       ),
     );
@@ -63,25 +67,41 @@ class _NewWeightPageState extends State<NewWeightPage> {
       body: Form(
         key: _form,
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          DropdownButtonFormField<String>(
-            initialValue: _op,
-            decoration: const InputDecoration(labelText: 'نوع العملية'),
-            items: [for (final e in _opAr.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-            onChanged: (v) => setState(() {
-              _op = v!;
-              _party = null;
-            }),
+          const Text('ما نوع العملية؟', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final e in _opAr.entries)
+              ChoiceChip(
+                label: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8), child: Text(e.value, style: const TextStyle(fontSize: 19))),
+                selected: _op == e.key,
+                onSelected: (_) => setState(() {
+                  _op = e.key;
+                  _party = null;
+                }),
+              ),
+          ]),
+          const SizedBox(height: 20),
+          TextFormField(controller: _plate, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold), decoration: const InputDecoration(labelText: 'رقم السيارة'), validator: (v) => (v ?? '').trim().isEmpty ? 'مطلوب' : null),
+          const SizedBox(height: 16),
+          const Text('السيارة الآن على الميزان:', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [ButtonSegment(value: 'gross', label: Text('محمّلة (قائم)'), icon: Icon(Icons.local_shipping)), ButtonSegment(value: 'tare', label: Text('فارغة'), icon: Icon(Icons.crop_square))],
+            selected: {_first},
+            showSelectedIcon: false,
+            style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size.fromHeight(54))),
+            onSelectionChanged: (v) => setState(() => _first = v.first),
           ),
-          TextFormField(controller: _plate, decoration: const InputDecoration(labelText: 'رقم السيارة'), validator: (v) => (v ?? '').trim().isEmpty ? 'مطلوب' : null),
-          TextFormField(controller: _driver, decoration: const InputDecoration(labelText: 'اسم السائق (اختياري)')),
-          DropdownButtonFormField<String>(
-            initialValue: _first,
-            decoration: const InputDecoration(labelText: 'القراءة الأولى'),
-            items: const [DropdownMenuItem(value: 'gross', child: Text('قائم (محمّلة)')), DropdownMenuItem(value: 'tare', child: Text('فارغ'))],
-            onChanged: (v) => _first = v!,
-          ),
-          if (partyKind != null)
+          if (partyKind != null) ...[
+            const SizedBox(height: 16),
             MasterDropdown(label: partyKind == 'suppliers' ? 'المورد' : 'الزبون', rows: app.db.list(partyKind), value: _party, optional: true, autoSelect: false, onChanged: (v) => _party = v),
+          ],
+          const SizedBox(height: 12),
+          ExpansionTile(
+            title: const Text('معلومات إضافية (اختياري)', style: TextStyle(fontSize: 16)),
+            maintainState: true,
+            children: [Padding(padding: const EdgeInsets.only(bottom: 8), child: TextFormField(controller: _driver, decoration: const InputDecoration(labelText: 'اسم السائق')))],
+          ),
           const SizedBox(height: 16),
           FilledButton(
             onPressed: _busy
@@ -196,9 +216,9 @@ class _WeightDetailPageState extends State<WeightDetailPage> {
       body: w == null
           ? Center(child: _err == null ? const CircularProgressIndicator() : Column(mainAxisSize: MainAxisSize.min, children: [Text(_err!), TextButton(onPressed: _load, child: const Text('إعادة المحاولة'))]))
           : ListView(padding: const EdgeInsets.all(16), children: [
-              Text('${w['vehicle_plate']} — ${_opAr[w['operation_type']] ?? ''}', style: Theme.of(context).textTheme.titleMedium),
-              Text('الحالة: ${st(w['status'])}'),
-              const SizedBox(height: 8),
+              Text('${w['vehicle_plate']}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
+              Text('${_opAr[w['operation_type']] ?? ''} • ${st(w['status'])}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 17)),
+              const SizedBox(height: 12),
               if (w['status'] == 'approved')
                 Card(
                   color: Colors.green.shade50,
@@ -216,7 +236,7 @@ class _WeightDetailPageState extends State<WeightDetailPage> {
                 ),
               for (final stage in ['first', 'second']) _stageCard(w, stage),
               if (_readings.length == 2 && _readings.every((r) => r['approved_value_kg'] != null) && !['approved', 'voided'].contains(w['status']))
-                FilledButton(onPressed: _busy ? null : _approve, child: const Text('اعتماد التذكرة')),
+                Padding(padding: const EdgeInsets.only(top: 8), child: FilledButton.icon(icon: const Icon(Icons.verified), onPressed: _busy ? null : _approve, label: const Text('اعتماد التذكرة'))),
             ]),
     );
   }
@@ -224,19 +244,19 @@ class _WeightDetailPageState extends State<WeightDetailPage> {
   Widget _stageCard(Map<String, dynamic> w, String stage) {
     final r = _reading(stage);
     final kind = stage == 'first' ? w['first_kind'] : (w['first_kind'] == 'gross' ? 'tare' : 'gross');
-    final title = '${stage == 'first' ? 'القراءة الأولى' : 'القراءة الثانية'} (${kind == 'gross' ? 'قائم' : 'فارغ'})';
+    final title = '${stage == 'first' ? '١' : '٢'} — ${stage == 'first' ? 'القراءة الأولى' : 'القراءة الثانية'} (${kind == 'gross' ? 'السيارة محمّلة' : 'السيارة فارغة'})';
     final locked = ['approved', 'voided'].contains(w['status']);
     final canCapture = r == null && !locked && (stage == 'first' || _reading('first') != null);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: Theme.of(context).textTheme.titleSmall),
-          if (r == null) Text(canCapture ? 'لم تُصوَّر بعد' : 'بانتظار القراءة الأولى'),
+          Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          if (r == null) Text(canCapture ? 'صوّر شاشة الميزان — سيقرأ الجهاز الأرقام وتراجعها أنت.' : 'بانتظار القراءة الأولى', style: const TextStyle(fontSize: 16)),
           if (r != null) ...[
             Text('قراءة OCR: ${_kg(r['ocr_value_kg'])}${r['ocr_confidence'] != null ? ' (ثقة ${(double.parse('${r['ocr_confidence']}') * 100).round()}٪)' : ''}'),
             if (r['approved_value_kg'] != null) Text('المعتمد: ${_kg(r['approved_value_kg'])} كغم${r['override_reason'] != null ? ' — تعديل: ${r['override_reason']}' : ''}', style: const TextStyle(fontWeight: FontWeight.bold)),
-            if (r['approved_value_kg'] == null && !locked) FilledButton.tonal(onPressed: () => _review(stage), child: const Text('مراجعة واعتماد القراءة')),
+            if (r['approved_value_kg'] == null && !locked) FilledButton.icon(icon: const Icon(Icons.fact_check), onPressed: () => _review(stage), label: const Text('مراجعة واعتماد القراءة')),
           ],
           if (canCapture) FilledButton.icon(icon: const Icon(Icons.photo_camera), onPressed: _busy ? null : () => _capture(stage), label: Text(_busy ? '...' : 'تصوير شاشة الميزان')),
         ]),
@@ -278,7 +298,7 @@ class _ReviewDialogState extends State<_ReviewDialog> {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (widget.photo != null) ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.memory(widget.photo!, height: 160, fit: BoxFit.cover)),
           if (widget.reading['ocr_raw_text'] != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('النص المقروء: ${widget.reading['ocr_raw_text']}', textDirection: TextDirection.ltr)),
-          TextField(controller: _value, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'الوزن (كغم)'), onChanged: (_) => setState(() => _err = null)),
+          TextField(controller: _value, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold), decoration: const InputDecoration(labelText: 'الوزن (كغم)'), onChanged: (_) => setState(() => _err = null)),
           if (differs) TextField(controller: _reason, decoration: InputDecoration(labelText: ocr == null ? 'سبب الإدخال اليدوي' : 'سبب التعديل')),
           if (_err != null) Text(_err!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ]),

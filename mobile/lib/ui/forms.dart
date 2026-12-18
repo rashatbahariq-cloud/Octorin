@@ -25,26 +25,51 @@ class _ExpensePageState extends State<ExpensePage> with SaveToQueue {
   final _form = GlobalKey<FormState>();
   final _amount = TextEditingController(), _desc = TextEditingController();
   String? _cat, _box;
+  String? _catErr;
+  static const _big = TextStyle(fontSize: 22, fontWeight: FontWeight.bold);
   @override
   Widget build(BuildContext context) {
     final db = Scope.of(context).db;
+    final cats = db.list('expenseCategories');
     return Scaffold(
       appBar: AppBar(title: const Text('مصروف جديد')),
       body: Form(
         key: _form,
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          MasterDropdown(label: 'التصنيف', rows: db.list('expenseCategories'), value: _cat, onChanged: (v) => _cat = v),
+          const Text('على ماذا صُرف؟', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          if (cats.isEmpty) const Text('لا توجد تصنيفات محفوظة — اتصل بالإنترنت للمزامنة'),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final c in cats)
+              ChoiceChip(
+                label: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), child: Text('${c['name_ar']}', style: const TextStyle(fontSize: 18))),
+                selected: _cat == c['id'],
+                onSelected: (_) => setState(() {
+                  _cat = c['id'] as String;
+                  _catErr = null;
+                }),
+              ),
+          ]),
+          // always present (empty when fine) so the widgets below keep their state when the message appears
+          Padding(padding: const EdgeInsets.only(top: 6), child: Text(_catErr ?? '', style: const TextStyle(color: Colors.red, fontSize: 16))),
+          const SizedBox(height: 18),
+          TextFormField(controller: _amount, style: _big, decoration: const InputDecoration(labelText: 'المبلغ'), keyboardType: TextInputType.number, validator: (v) => parseAmount(v ?? '') == null ? 'أدخل مبلغاً صحيحاً' : null),
+          const SizedBox(height: 14),
           MasterDropdown(label: 'الصندوق', rows: db.list('cashboxes'), value: _box, onChanged: (v) => _box = v),
-          TextFormField(controller: _amount, decoration: const InputDecoration(labelText: 'المبلغ'), keyboardType: TextInputType.number, validator: (v) => parseAmount(v ?? '') == null ? 'أدخل مبلغاً صحيحاً' : null),
-          TextFormField(controller: _desc, decoration: const InputDecoration(labelText: 'البيان'), validator: (v) => (v ?? '').trim().length < 2 ? 'مطلوب' : null),
-          const SizedBox(height: 16),
-          FilledButton(
+          const SizedBox(height: 14),
+          TextFormField(controller: _desc, decoration: const InputDecoration(labelText: 'البيان (اختياري)', helperText: 'إن تُرك فارغًا يُكتب اسم التصنيف')),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            icon: const Icon(Icons.check),
             onPressed: () {
-              if (!_form.currentState!.validate()) return;
-              final cat = db.list('expenseCategories').firstWhere((r) => r['id'] == _cat);
-              saveOp('expense.create', {'categoryCode': cat['code'], 'cashboxId': _box, 'amount': parseAmount(_amount.text), 'description': _desc.text.trim()});
+              if (_cat == null) setState(() => _catErr = 'اختر التصنيف');
+              final ok = _form.currentState!.validate();
+              if (!ok || _cat == null) return;
+              final cat = cats.firstWhere((r) => r['id'] == _cat);
+              final text = _desc.text.trim();
+              saveOp('expense.create', {'categoryCode': cat['code'], 'cashboxId': _box, 'amount': parseAmount(_amount.text), 'description': text.length >= 2 ? text : '${cat['name_ar']}'});
             },
-            child: const Text('حفظ'),
+            label: const Text('حفظ'),
           ),
         ]),
       ),

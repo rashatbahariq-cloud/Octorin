@@ -72,10 +72,11 @@ void main() {
     expect(find.textContaining('كل شيء مُرسل'), findsOneWidget);
     await t.tap(find.text('مصروف'));
     await t.pumpAndSettle();
-    await pick(t, 'التصنيف', 'وقود وطاقة');
+    await t.tap(find.text('وقود وطاقة'));
+    await t.pumpAndSettle();
     await pick(t, 'الصندوق', 'الصندوق الرئيسي');
     await t.enterText(find.widgetWithText(TextFormField, 'المبلغ'), '٧٥٠٠٠'); // Arabic-Indic digits typed on an Arabic keyboard
-    await t.enterText(find.widgetWithText(TextFormField, 'البيان'), 'وقود للمولدة');
+    await t.enterText(find.widgetWithText(TextFormField, 'البيان (اختياري)'), 'وقود للمولدة');
     await t.tap(find.text('حفظ'));
     await t.pumpAndSettle();
     expect(state.db.pending.length, 1);

@@ -128,34 +128,72 @@ class _TransferPageState extends State<TransferPage> {
 }
 
 /// Cashbox custody periods: open, close and hand over to the next person. The expected cash is computed by the server from the ledger.
-class CashShiftsPage extends StatelessWidget {
+class CashShiftsPage extends StatefulWidget {
   const CashShiftsPage({super.key});
+  @override
+  State<CashShiftsPage> createState() => _CashShiftsPageState();
+}
+
+class _CashShiftsPageState extends State<CashShiftsPage> {
+  int _gen = 0;
+  Future<void> _open() async {
+    final app = Scope.of(context);
+    final boxes = app.db.list('cashboxes');
+    String? box;
+    if (boxes.length == 1) {
+      final okay = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(title: const Text('فتح فترة جديدة'), content: Text('تُفتح فترة على «${boxes.first['name_ar']}»؟', style: const TextStyle(fontSize: 18)), actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('فتح'))]),
+      );
+      if (okay == true) box = boxes.first['id'] as String;
+    } else {
+      box = await showDialog<String>(context: context, builder: (_) => _PickBox(rows: boxes));
+    }
+    if (box == null || !mounted) return;
+    final r = await guarded(context, () => app.api.post('/v1/cash/shifts/open', {'cashboxId': box}), ok: 'فُتحت الفترة');
+    if (r != null && mounted) setState(() => _gen++);
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = Scope.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('الصندوق وتسليم الوردية')),
-      floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.lock_open),
-        label: const Text('فتح فترة'),
-        onPressed: () async {
-          final box = await showDialog<String>(context: context, builder: (_) => _PickBox(rows: app.db.list('cashboxes')));
-          if (box == null || !context.mounted) return;
-          await guarded(context, () => app.api.post('/v1/cash/shifts/open', {'cashboxId': box}), ok: 'فُتحت الفترة');
-        },
-      ),
+      appBar: AppBar(title: const Text('الصندوق')),
+      floatingActionButton: FloatingActionButton.extended(icon: const Icon(Icons.lock_open), label: const Text('فتح فترة', style: TextStyle(fontSize: 17)), onPressed: _open),
       body: RemoteList(
+        key: ValueKey(_gen),
         load: () => app.api.getList('/v1/cash/shifts'),
         empty: 'لا توجد فترات',
-        itemBuilder: (c, s, reload) => ListTile(
-          leading: const Icon(Icons.account_balance_wallet),
-          title: Text('${s['number']} — ${st(s['status'])}'),
-          subtitle: Text('افتتاحي ${fmt(double.parse('${s['opening_balance']}'))}'),
-          trailing: s['status'] == 'open' ? TextButton(onPressed: () async {
-            await Navigator.of(c).push(MaterialPageRoute(builder: (_) => CloseShiftPage(id: s['id'] as String)));
-            reload();
-          }, child: const Text('إغلاق وتسليم')) : null,
-        ),
+        itemBuilder: (c, s, reload) {
+          final open = s['status'] == 'open';
+          return Card(
+            color: open ? Colors.green.shade50 : null,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Icon(open ? Icons.lock_open : Icons.lock, size: 30),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('${s['number']}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
+                  Chip(label: Text(st(s['status']), style: const TextStyle(fontSize: 15))),
+                ]),
+                const SizedBox(height: 6),
+                Text('الرصيد الافتتاحي: ${fmt(double.parse('${s['opening_balance']}'))}', style: const TextStyle(fontSize: 17)),
+                if (open) ...[
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    icon: const Icon(Icons.handshake),
+                    onPressed: () async {
+                      await Navigator.of(c).push(MaterialPageRoute(builder: (_) => CloseShiftPage(id: s['id'] as String)));
+                      reload();
+                    },
+                    label: const Text('إغلاق وتسليم'),
+                  ),
+                ],
+              ]),
+            ),
+          );
+        },
       ),
     );
   }
@@ -210,11 +248,17 @@ class _CloseShiftPageState extends State<CloseShiftPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('إغلاق الفترة والتسليم')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        TextField(controller: _actual, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'النقد الفعلي في الصندوق')),
-        MasterDropdown(label: 'يُسلَّم إلى', rows: _users, value: _to, onChanged: (v) => _to = v),
+        const Text('١ — عُدّ النقد الذي في الصندوق الآن واكتبه', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        TextField(controller: _actual, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold), keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'النقد الفعلي في الصندوق')),
+        const SizedBox(height: 20),
+        const Text('٢ — لمن تُسلّم الصندوق؟', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        MasterDropdown(label: 'يُسلَّم إلى', rows: _users, value: _to, autoSelect: false, onChanged: (v) => _to = v),
         if (_note != null) Text(_note!),
-        TextField(controller: _reason, decoration: const InputDecoration(labelText: 'سبب الفرق (إن وُجد)')),
-        const Text('إن اختلف النقد الفعلي عن المتوقع تُرفع الفترة لاعتماد الفرق من مسؤول آخر.'),
+        const SizedBox(height: 14),
+        TextField(controller: _reason, decoration: const InputDecoration(labelText: 'سبب الفرق (اكتبه فقط إن اختلف العدّ عن المتوقع)')),
+        const Padding(padding: EdgeInsets.only(top: 8), child: Text('الخادم يحسب النقد المتوقع. إن اختلف عن عدّك تُرفع الفترة لاعتماد الفرق من مسؤول آخر.', style: TextStyle(fontSize: 14))),
         const SizedBox(height: 16),
         FilledButton(
           onPressed: () async {
