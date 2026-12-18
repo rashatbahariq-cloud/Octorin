@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'common.dart';
+import 'invoice_view.dart';
 
 /// Every form saves to the local queue FIRST (works offline) and then triggers a sync attempt. The server stays the authority:
 /// totals shown here are only a convenience; the posted figures come from the server.
@@ -57,10 +58,19 @@ class SalePage extends StatefulWidget {
   State<SalePage> createState() => _SalePageState();
 }
 
+class _SaleLine {
+  String? item;
+  final qty = TextEditingController(), price = TextEditingController();
+  double get qtyV => double.tryParse(parseAmount(qty.text) ?? '') ?? 0;
+  double get priceV => double.tryParse(parseAmount(price.text) ?? '') ?? 0;
+  double get total => qtyV * priceV;
+}
+
 class _SalePageState extends State<SalePage> with SaveToQueue {
   final _form = GlobalKey<FormState>();
-  final _qty = TextEditingController(), _price = TextEditingController(), _paid = TextEditingController();
-  String? _cust, _wh, _item, _box, _weight;
+  final _paid = TextEditingController();
+  final _lines = <_SaleLine>[_SaleLine()];
+  String? _cust, _wh, _box, _weight;
   /// cash = paid in full, credit = nothing paid now, part = the user types what was paid
   String _mode = 'cash';
   List<Map<String, dynamic>> _weights = [];
@@ -76,10 +86,55 @@ class _SalePageState extends State<SalePage> with SaveToQueue {
     });
   }
 
-  double get _total => (double.tryParse(parseAmount(_qty.text) ?? '') ?? 0) * (double.tryParse(parseAmount(_price.text) ?? '') ?? 0);
+  double get _total => _lines.fold(0.0, (a, l) => a + l.total);
   double get _paidV => _mode == 'cash' ? _total : _mode == 'credit' ? 0 : (double.tryParse(parseAmount(_paid.text) ?? '') ?? 0);
   String get _paidText => _mode == 'cash' ? _total.toStringAsFixed(2) : parseAmount(_paid.text) ?? '0';
   static const _big = TextStyle(fontSize: 22, fontWeight: FontWeight.bold);
+
+  /// Choosing an item fills in the price used last time for it (or the item's listed sale price), so the worker only types the quantity.
+  void _pickItem(_SaleLine l, String? id) {
+    setState(() {
+      l.item = id;
+      final master = id == null ? null : Scope.of(context).db.list('items').cast<Map<String, dynamic>?>().firstWhere((r) => r!['id'] == id, orElse: () => null);
+      final listed = parseAmount('${master?['default_sale_price'] ?? ''}');
+      final last = id == null ? null : Scope.of(context).recall('price:$id') ?? listed;
+      if (last != null && l.price.text.isEmpty) l.price.text = last;
+    });
+  }
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    final remaining = _total - _paidV;
+    if (_paidV > _total || (remaining > 0 && _cust == null)) return;
+    final app = Scope.of(context);
+    final db = app.db;
+    for (final l in _lines) {
+      app.remember('price:${l.item}', parseAmount(l.price.text));
+    }
+    await app.engine.enqueue('sale.create', {
+      if (_cust != null) 'customerId': _cust,
+      'warehouseId': _wh,
+      if (_weight != null) 'weightId': _weight,
+      'items': [for (final l in _lines) {'itemId': l.item, 'qty': parseAmount(l.qty.text), 'unitPrice': parseAmount(l.price.text)}],
+      if (_paidV > 0) 'payment': {'cashboxId': _box, 'amount': _paidText},
+    });
+    app.sync();
+    if (!mounted) return;
+    Map<String, dynamic>? row(String table, String? id) => id == null ? null : db.list(table).cast<Map<String, dynamic>?>().firstWhere((r) => r!['id'] == id, orElse: () => null);
+    final cust = row('customers', _cust);
+    final data = InvoiceData(
+      business: app.tenantName ?? '',
+      date: DateTime.now().toIso8601String().substring(0, 10),
+      customer: cust?['name_ar'] as String?,
+      customerPhone: cust?['phone'] as String?,
+      paid: _paidV,
+      onDeviceOnly: true,
+      lines: [for (final l in _lines) InvoiceLine('${row('items', l.item)?['name_ar'] ?? ''}', l.qtyV, l.priceV, unit: '${row('items', l.item)?['unit_code'] ?? ''}')],
+    );
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('حُفظت الفاتورة على الجهاز وستُرسل عند توفر الاتصال')));
+    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => InvoicePage(data: data)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final db = Scope.of(context).db;
@@ -102,8 +157,6 @@ class _SalePageState extends State<SalePage> with SaveToQueue {
           MasterDropdown(label: needCustomer ? 'الزبون' : 'الزبون (اختياري للبيع النقدي)', rows: db.list('customers'), value: _cust, optional: !needCustomer, autoSelect: false, onChanged: (v) => setState(() => _cust = v)),
           const SizedBox(height: 14),
           MasterDropdown(label: 'المخزن', rows: db.list('warehouses'), value: _wh, onChanged: (v) => _wh = v),
-          const SizedBox(height: 14),
-          MasterDropdown(label: 'الصنف', rows: db.list('items'), value: _item, onChanged: (v) => _item = v),
           if (_weights.isNotEmpty) ...[
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
@@ -113,12 +166,25 @@ class _SalePageState extends State<SalePage> with SaveToQueue {
               onChanged: (v) => setState(() => _weight = v),
             ),
           ],
-          const SizedBox(height: 14),
-          TextFormField(controller: _qty, style: _big, decoration: const InputDecoration(labelText: 'الكمية'), keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), validator: (v) => parseAmount(v ?? '') == null ? 'أدخل كمية صحيحة' : null),
-          const SizedBox(height: 14),
-          TextFormField(controller: _price, style: _big, decoration: const InputDecoration(labelText: 'سعر الوحدة'), keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), validator: (v) => parseAmount(v ?? '') == null ? 'أدخل سعراً صحيحاً' : null),
+          for (var i = 0; i < _lines.length; i++)
+            Card(
+              margin: const EdgeInsets.only(top: 14),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (_lines.length > 1) Row(children: [Text('بند ${i + 1}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)), const Spacer(), IconButton(tooltip: 'حذف البند', icon: const Icon(Icons.delete_outline), onPressed: () => setState(() => _lines.removeAt(i)))]),
+                  MasterDropdown(label: 'الصنف', rows: db.list('items'), value: _lines[i].item, onChanged: (v) => _pickItem(_lines[i], v)),
+                  const SizedBox(height: 12),
+                  TextFormField(controller: _lines[i].qty, style: _big, decoration: const InputDecoration(labelText: 'الكمية'), keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), validator: (v) => parseAmount(v ?? '') == null ? 'أدخل كمية صحيحة' : null),
+                  const SizedBox(height: 12),
+                  TextFormField(controller: _lines[i].price, style: _big, decoration: const InputDecoration(labelText: 'سعر الوحدة'), keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), validator: (v) => parseAmount(v ?? '') == null ? 'أدخل سعراً صحيحاً' : null),
+                  if (_lines[i].total > 0) Padding(padding: const EdgeInsets.only(top: 10), child: Text('مبلغ البند: ${fmt(_lines[i].total)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                ]),
+              ),
+            ),
+          TextButton.icon(onPressed: () => setState(() => _lines.add(_SaleLine())), icon: const Icon(Icons.add), label: const Text('إضافة صنف آخر', style: TextStyle(fontSize: 17))),
           if (_mode == 'part') ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 8),
             TextFormField(controller: _paid, style: _big, decoration: const InputDecoration(labelText: 'المدفوع الآن'), keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), validator: (v) => parseAmount(v ?? '') == null ? 'أدخل المبلغ المدفوع' : null),
           ],
           if (_paidV > 0) ...[const SizedBox(height: 14), MasterDropdown(label: 'الصندوق المستلم', rows: db.list('cashboxes'), value: _box, onChanged: (v) => _box = v)],
@@ -136,21 +202,7 @@ class _SalePageState extends State<SalePage> with SaveToQueue {
               ]),
             ),
           ),
-          FilledButton.icon(
-            icon: const Icon(Icons.check),
-            onPressed: () {
-              if (!_form.currentState!.validate()) return;
-              if (_paidV > _total || (needCustomer && _cust == null)) return;
-              saveOp('sale.create', {
-                if (_cust != null) 'customerId': _cust,
-                'warehouseId': _wh,
-                if (_weight != null) 'weightId': _weight,
-                'items': [{'itemId': _item, 'qty': parseAmount(_qty.text), 'unitPrice': parseAmount(_price.text)}],
-                if (_paidV > 0) 'payment': {'cashboxId': _box, 'amount': _paidText},
-              });
-            },
-            label: const Text('حفظ'),
-          ),
+          FilledButton.icon(icon: const Icon(Icons.check), onPressed: _save, label: const Text('حفظ وإصدار الفاتورة')),
         ]),
       ),
     );

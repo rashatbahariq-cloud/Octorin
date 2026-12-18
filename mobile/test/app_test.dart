@@ -111,11 +111,11 @@ void main() {
     await t.tap(find.text('آجل'));
     await t.pumpAndSettle();
     expect(find.textContaining('البيع الآجل يحتاج تحديد زبون'), findsOneWidget);
-    await t.tap(find.text('حفظ'));
+    await t.tap(find.text('حفظ وإصدار الفاتورة'));
     await t.pumpAndSettle();
     expect(state.db.pending, isEmpty);
     await pick(t, 'الزبون', 'شركة الفرات');
-    await t.tap(find.text('حفظ'));
+    await t.tap(find.text('حفظ وإصدار الفاتورة'));
     await t.pumpAndSettle();
     expect(state.db.pending.single.payload['items'], [{'itemId': 'i1', 'qty': '2000', 'unitPrice': '850'}]);
     expect(state.db.pending.single.payload.containsKey('payment'), false);
@@ -132,7 +132,7 @@ void main() {
     await t.enterText(find.widgetWithText(TextFormField, 'سعر الوحدة'), '850');
     await t.pumpAndSettle();
     expect(find.textContaining('يُدفع كاملًا الآن'), findsOneWidget);
-    await t.tap(find.text('حفظ'));
+    await t.tap(find.text('حفظ وإصدار الفاتورة'));
     await t.pumpAndSettle();
     final p = state.db.pending.single.payload;
     expect(p['warehouseId'], 'w1');

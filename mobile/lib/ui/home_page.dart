@@ -16,6 +16,8 @@ import 'weights_page.dart';
 import 'sync_page.dart';
 import 'ops_pages.dart';
 import 'voice_page.dart';
+import 'backup_page.dart';
+import 'finance_page.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -67,6 +69,8 @@ class HomePage extends StatelessWidget {
         _tile(context, Icons.manage_accounts, 'المستخدمون', const UsersPage(), 'users.view'),
         _tile(context, Icons.menu_book, 'الأرصدة الافتتاحية', const OpeningPage(), 'accounting.post_manual'),
         _tile(context, Icons.currency_exchange, 'مصارفة واسترداد', const MoneyToolsPage(), 'cash.pay'),
+        _tile(context, Icons.trending_up, 'الحسابات والأرباح', const FinancePage(), 'accounting.close_period'),
+        _tile(context, Icons.backup, 'النسخ الاحتياطي', const BackupPage(), 'export.data'),
         _tile(context, Icons.groups, 'العمال والأجور', const WorkersPage(), 'cash.view'),
         _tile(context, Icons.build, 'المعدات والصيانة', const EquipmentPage(), 'production.view'),
         _tile(context, Icons.bar_chart, 'التقارير', const ReportsPage(), 'reports.view'),
