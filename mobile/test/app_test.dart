@@ -21,6 +21,7 @@ Future<(AppState, FakeServer)> boot({bool loggedIn = true, Future<Map<String, dy
   if (loggedIn) await tokens.save(Tokens('a', 'r'));
   final state = AppState(db: db, api: server, engine: SyncEngine(db, server, deviceId: 'd1'), tokens: tokens, loginFn: login);
   state.loggedIn = loggedIn;
+  if (loggedIn) state.permissions = {'accounting.close_period','accounting.post_manual','accounting.view','approvals.decide','cash.pay','cash.receive','cash.view','customers.view','expenses.approve','expenses.create','inventory.transfer','inventory.view','production.view','purchases.create','purchases.view','reports.view','sales.create','sales.view','suppliers.view','sync.use','users.view','voice.use','weights.capture','weights.view'};
   return (state, server);
 }
 

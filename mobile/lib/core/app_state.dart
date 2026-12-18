@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'api_client.dart';
+import '../storage/encrypted_store.dart';
 import '../platform/services.dart';
 import '../sync/local_db.dart';
 import '../sync/sync_engine.dart';
 
 /// Session + sync status for the UI. The app works from the local database; the network is only used to sync.
 class AppState extends ChangeNotifier {
-  AppState({required this.db, required this.api, required this.engine, required this.tokens, this.loginFn, this.tenantName, this.userName, this.services}) {
+  AppState({required this.db, required this.api, required this.engine, required this.tokens, this.loginFn, this.tenantName, this.userName, this.services, this.kv}) {
     _sub = db.changes.listen((_) => notifyListeners());
     // when the network comes back, push what was written offline without waiting for the 45s timer
     _net = services?.connectivity.online.listen((on) {
@@ -29,12 +30,43 @@ class AppState extends ChangeNotifier {
   StreamSubscription<void>? _sub;
   StreamSubscription<bool>? _net;
   final Services? services;
+  final KeyValueStore? kv;
+
+  /// What this user may do, as the server decided (roles → permissions). Null = not known yet: the UI then shows nothing but sync/logout.
+  /// The server enforces the same permissions on every call; this only keeps people from seeing screens that are not theirs.
+  Set<String>? permissions;
+  bool can(String perm) => permissions?.contains(perm) ?? false;
+
+  void _setPerms(Iterable<dynamic> p) {
+    permissions = p.map((e) => '$e').toSet();
+    final k = kv;
+    if (k != null) unawaited(k.write('octorin.perms', permissions!.join(',')));
+  }
+
+  /// After a restart: take the saved list at once (works offline), then refresh it from the server.
+  Future<void> _loadPermissions() async {
+    final saved = await kv?.read('octorin.perms');
+    if (saved != null && saved.isNotEmpty) permissions = saved.split(',').toSet();
+    notifyListeners();
+    try {
+      final me = await api.get('/v1/auth/me');
+      if (me['permissions'] is List) {
+        _setPerms(me['permissions'] as List);
+        notifyListeners();
+      }
+    } on ApiException catch (_) {
+      // 401 is handled by the sync engine; a failed refresh keeps the saved list
+    } on NetworkException catch (_) {}
+  }
   bool networkUp = true;
 
   Future<void> init() async {
     loggedIn = (await tokens.load()) != null;
     notifyListeners();
-    if (loggedIn) startAutoSync();
+    if (loggedIn) {
+      startAutoSync();
+      unawaited(_loadPermissions());
+    }
   }
 
   Future<String?> login(String tenant, String user, String pass, String? totp) async {
@@ -46,6 +78,8 @@ class AppState extends ChangeNotifier {
       }
       tenantName = (j['tenant'] as Map?)?['nameAr'] as String?;
       userName = (j['user'] as Map?)?['fullName'] as String?;
+      final perms = (j['user'] as Map?)?['permissions'];
+      if (perms is List) _setPerms(perms);
       loggedIn = true;
       notifyListeners();
       startAutoSync();
@@ -82,6 +116,8 @@ class AppState extends ChangeNotifier {
   Future<void> logout() async {
     _timer?.cancel();
     await tokens.save(null);
+    permissions = null;
+    await kv?.delete('octorin.perms');
     loggedIn = false;
     notifyListeners();
   }

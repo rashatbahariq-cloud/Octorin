@@ -32,6 +32,7 @@ Future<AppState> boot(ScriptedApi api, Services services, {Future<Map<String, dy
   if (loggedIn) await tokens.save(Tokens('a', 'r'));
   final s = AppState(db: db, api: api, engine: SyncEngine(db, api, deviceId: 'd1'), tokens: tokens, loginFn: login, services: services);
   s.loggedIn = loggedIn;
+  if (loggedIn) s.permissions = {'accounting.close_period','accounting.post_manual','approvals.decide','cash.pay','cash.receive','cash.view','customers.view','expenses.approve','expenses.create','inventory.transfer','inventory.view','production.view','purchases.create','purchases.view','reports.view','sales.create','sales.view','suppliers.view','sync.use','users.view','voice.use','weights.capture','weights.view'};
   return s;
 }
 

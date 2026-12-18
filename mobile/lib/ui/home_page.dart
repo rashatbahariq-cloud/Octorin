@@ -43,41 +43,53 @@ class HomePage extends StatelessWidget {
             child: ListTile(leading: const Icon(Icons.error_outline), title: Text('${app.db.rejected.length} عملية رفضها الخادم وتحتاج تصحيحاً'), onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncPage()))),
           ),
         const SizedBox(height: 8),
-        _section('تعمل دون اتصال (تُحفظ على الجهاز ثم تُزامَن)'),
-        _tile(context, Icons.point_of_sale, 'فاتورة بيع', const SalePage()),
-        _tile(context, Icons.add_shopping_cart, 'طلب شراء', const PurchasePage()),
-        _tile(context, Icons.payments, 'مصروف', const ExpensePage()),
-        _tile(context, Icons.request_quote, 'سند قبض من زبون', const ReceiptPage()),
-        _tile(context, Icons.outbox, 'سند صرف لمورد', const VoucherPage()),
-        _tile(context, Icons.scale, 'وزنة دون اتصال (تصوير الميزان)', const OfflineWeightPage()),
-        _section('تحتاج اتصالاً بالخادم'),
-        _tile(context, Icons.scale, 'تذاكر الوزن واعتمادها', const WeightsPage()),
-        _tile(context, Icons.receipt_long, 'فواتير البيع وملف PDF', const SalesPage()),
-        _tile(context, Icons.approval, 'الموافقات المعلّقة', const ApprovalsPage()),
-        _tile(context, Icons.fact_check, 'اعتماد المصروفات', const ExpenseApprovalsPage()),
-        _tile(context, Icons.shopping_cart, 'أوامر الشراء (موافقة/استلام)', const PurchasesPage()),
-        _tile(context, Icons.precision_manufacturing, 'الإنتاج', const ProductionPage()),
-        _tile(context, Icons.inventory_2, 'أرصدة المخزون', const InventoryPage()),
-        _tile(context, Icons.swap_horiz, 'تحويل بين المخازن', const TransferPage()),
-        _tile(context, Icons.account_balance_wallet, 'الصندوق وتسليم الوردية', const CashShiftsPage()),
-        _tile(context, Icons.person, 'الزبائن وكشف الحساب', const PartiesPage(customers: true)),
-        _tile(context, Icons.local_shipping, 'الموردون وكشف الحساب', const PartiesPage(customers: false)),
-        _tile(context, Icons.event_note, 'الشيكات المؤجلة', const ChequesPage()),
-        _tile(context, Icons.payments_outlined, 'كشف الرواتب الشهري', const PayrollPage()),
-        _tile(context, Icons.summarize, 'التقارير الأسبوعية (للمالك)', const WeeklyReportsPage()),
-        _tile(context, Icons.manage_accounts, 'المستخدمون (للمالك)', const UsersPage()),
-        _tile(context, Icons.menu_book, 'الأرصدة الافتتاحية — نقل الدفاتر الورقية (للمالك)', const OpeningPage()),
-        _tile(context, Icons.currency_exchange, 'مصارفة / استرداد / عربون', const MoneyToolsPage()),
-        _tile(context, Icons.groups, 'العمال والأجور', const WorkersPage()),
-        _tile(context, Icons.build, 'المعدات والصيانة', const EquipmentPage()),
-        _tile(context, Icons.bar_chart, 'التقارير (أعمار الذمم / الربحية)', const ReportsPage()),
-        _tile(context, Icons.mic, 'إدخال صوتي/نصي', const VoicePage()),
-        _tile(context, Icons.sync, 'مركز المزامنة', const SyncPage()),
+        ..._sectionOf(app, 'تعمل دون اتصال (تُحفظ على الجهاز ثم تُزامَن)', [
+        _tile(context, Icons.point_of_sale, 'فاتورة بيع', const SalePage(), 'sales.create'),
+        _tile(context, Icons.add_shopping_cart, 'طلب شراء', const PurchasePage(), 'purchases.create'),
+        _tile(context, Icons.payments, 'مصروف', const ExpensePage(), 'expenses.create'),
+        _tile(context, Icons.request_quote, 'سند قبض من زبون', const ReceiptPage(), 'cash.receive'),
+        _tile(context, Icons.outbox, 'سند صرف لمورد', const VoucherPage(), 'cash.pay'),
+        _tile(context, Icons.scale, 'وزنة دون اتصال (تصوير الميزان)', const OfflineWeightPage(), 'weights.capture'),
+        ]),
+        ..._sectionOf(app, 'تحتاج اتصالاً بالخادم', [
+        _tile(context, Icons.scale, 'تذاكر الوزن واعتمادها', const WeightsPage(), 'weights.view'),
+        _tile(context, Icons.receipt_long, 'فواتير البيع وملف PDF', const SalesPage(), 'sales.view'),
+        _tile(context, Icons.approval, 'الموافقات المعلّقة', const ApprovalsPage(), 'approvals.decide'),
+        _tile(context, Icons.fact_check, 'اعتماد المصروفات', const ExpenseApprovalsPage(), 'expenses.approve'),
+        _tile(context, Icons.shopping_cart, 'أوامر الشراء (موافقة/استلام)', const PurchasesPage(), 'purchases.view'),
+        _tile(context, Icons.precision_manufacturing, 'الإنتاج', const ProductionPage(), 'production.view'),
+        _tile(context, Icons.inventory_2, 'أرصدة المخزون', const InventoryPage(), 'inventory.view'),
+        _tile(context, Icons.swap_horiz, 'تحويل بين المخازن', const TransferPage(), 'inventory.transfer'),
+        _tile(context, Icons.account_balance_wallet, 'الصندوق وتسليم الوردية', const CashShiftsPage(), 'cash.view'),
+        _tile(context, Icons.person, 'الزبائن وكشف الحساب', const PartiesPage(customers: true), 'customers.view'),
+        _tile(context, Icons.local_shipping, 'الموردون وكشف الحساب', const PartiesPage(customers: false), 'suppliers.view'),
+        _tile(context, Icons.event_note, 'الشيكات المؤجلة', const ChequesPage(), 'cash.view'),
+        _tile(context, Icons.payments_outlined, 'كشف الرواتب الشهري', const PayrollPage(), 'cash.view'),
+        _tile(context, Icons.summarize, 'التقارير الأسبوعية (للمالك)', const WeeklyReportsPage(), 'accounting.close_period'),
+        _tile(context, Icons.manage_accounts, 'المستخدمون (للمالك)', const UsersPage(), 'users.view'),
+        _tile(context, Icons.menu_book, 'الأرصدة الافتتاحية — نقل الدفاتر الورقية (للمالك)', const OpeningPage(), 'accounting.post_manual'),
+        _tile(context, Icons.currency_exchange, 'مصارفة / استرداد / عربون', const MoneyToolsPage(), 'cash.pay'),
+        _tile(context, Icons.groups, 'العمال والأجور', const WorkersPage(), 'cash.view'),
+        _tile(context, Icons.build, 'المعدات والصيانة', const EquipmentPage(), 'production.view'),
+        _tile(context, Icons.bar_chart, 'التقارير (أعمار الذمم / الربحية)', const ReportsPage(), 'reports.view'),
+        _tile(context, Icons.mic, 'إدخال صوتي/نصي', const VoicePage(), 'voice.use'),
+        ]),
+        _tile(context, Icons.sync, 'مركز المزامنة', const SyncPage(), null),
       ]),
     );
   }
 
+  /// A section title with its tiles; both disappear when this user may use none of them.
+  List<Widget> _sectionOf(dynamic app, String title, List<Widget> tiles) {
+    if (!tiles.any((w) => w is! SizedBox)) return const [];
+    return [_section(title), ...tiles];
+  }
+
   Widget _section(String t) => Padding(padding: const EdgeInsets.fromLTRB(4, 16, 4, 4), child: Text(t, style: const TextStyle(fontWeight: FontWeight.bold)));
 
-  Widget _tile(BuildContext c, IconData i, String t, Widget page) => Card(child: ListTile(leading: Icon(i), title: Text(t), trailing: const Icon(Icons.chevron_left), onTap: () => Navigator.of(c).push(MaterialPageRoute(builder: (_) => page))));
+  /// A screen is shown only to users who hold its permission (the server checks it again on every request). `perm == null` = everyone.
+  Widget _tile(BuildContext c, IconData i, String t, Widget page, String? perm) {
+    if (perm != null && !Scope.of(c).can(perm)) return const SizedBox.shrink();
+    return Card(child: ListTile(leading: Icon(i), title: Text(t), trailing: const Icon(Icons.chevron_left), onTap: () => Navigator.of(c).push(MaterialPageRoute(builder: (_) => page))));
+  }
 }

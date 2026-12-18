@@ -53,7 +53,7 @@ Future<void> main() async {
     await kv.write('octorin.device', deviceId);
   }
   final api = HttpApiClient(apiBaseUrl, kv);
-  final state = AppState(db: db, api: api, engine: SyncEngine(db, api, deviceId: deviceId), tokens: kv, loginFn: (t, u, p, totp) => api.login(t, u, p, totp: totp), services: realServices());
+  final state = AppState(db: db, api: api, engine: SyncEngine(db, api, deviceId: deviceId), tokens: kv, loginFn: (t, u, p, totp) => api.login(t, u, p, totp: totp), services: realServices(), kv: kv);
   await state.init();
   runApp(FactoryApp(state: state));
 }
