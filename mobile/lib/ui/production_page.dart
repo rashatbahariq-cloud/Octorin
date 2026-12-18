@@ -46,7 +46,10 @@ class _NewProductionPageState extends State<NewProductionPage> {
       body: Form(
         key: _form,
         child: ListView(padding: const EdgeInsets.all(16), children: [
+          const Text('من أين تُسحب المواد الخام، وأين يُحفظ المنتج الجاهز؟', style: TextStyle(fontSize: 18)),
+          const SizedBox(height: 16),
           MasterDropdown(label: 'مخزن المواد الخام', rows: app.db.list('warehouses'), value: _in, onChanged: (v) => _in = v),
+          const SizedBox(height: 14),
           MasterDropdown(label: 'مخزن المنتج التام', rows: app.db.list('warehouses'), value: _out, onChanged: (v) => _out = v),
           const SizedBox(height: 16),
           FilledButton(
@@ -129,68 +132,106 @@ class _ProductionDetailPageState extends State<ProductionDetailPage> {
     if (r != null) await _load();
   }
 
+  static const _big = TextStyle(fontSize: 22, fontWeight: FontWeight.bold);
+  static const _kinds = {'good': 'منتج تام', 'scrap': 'خردة مستردة', 'waste': 'هدر', 'reject': 'مرفوض'};
+
+  double _sum(List<_Row> rows) => rows.fold(0.0, (a, r) => a + (double.tryParse(parseAmount(r.qty.text) ?? '') ?? 0));
+
+  Widget _step(BuildContext context, String n, String title) => Padding(
+        padding: const EdgeInsets.fromLTRB(0, 18, 0, 8),
+        child: Row(children: [
+          CircleAvatar(radius: 15, child: Text(n, style: const TextStyle(fontWeight: FontWeight.bold))),
+          const SizedBox(width: 10),
+          Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final o = _o;
     final app = Scope.of(context);
     final items = app.db.list('items');
+    final names = {for (final i in items) i['id'] as String: '${i['name_ar']}'};
     final raw = items.where((i) => i['kind'] == 'raw_material' || i['kind'] == 'scrap' || i['kind'] == 'consumable').toList();
     final outItems = items.where((i) => i['kind'] == 'finished_product' || i['kind'] == 'scrap').toList();
+    final inSum = _sum(_inputs), outSum = _sum(_outputs), diff = inSum - outSum;
+    final balanced = inSum > 0 && diff.abs() < 0.0001;
     return Scaffold(
       appBar: AppBar(title: Text(o == null ? 'أمر إنتاج' : '${o['number']}')),
       body: o == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.all(16), children: [
-              Text('الحالة: ${st(o['status'])}', style: Theme.of(context).textTheme.titleMedium),
+              Card(color: Theme.of(context).colorScheme.secondaryContainer, child: ListTile(leading: const Icon(Icons.precision_manufacturing, size: 32), title: Text('الحالة: ${st(o['status'])}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)))),
               if (o['status'] != 'draft') ...[
-                for (final i in (o['inputs'] as List).cast<Map>()) Text('مُدخل: ${i['qty']} — ${i['item_id']}'),
-                for (final i in (o['outputs'] as List).cast<Map>()) Text('ناتج (${i['kind']}): ${i['qty']}'),
+                for (final i in (o['inputs'] as List).cast<Map>()) ListTile(leading: const Icon(Icons.arrow_downward), title: Text('دخل: ${names[i['item_id']] ?? i['item_id']}'), trailing: Text('${i['qty']}', style: _big)),
+                for (final i in (o['outputs'] as List).cast<Map>()) ListTile(leading: const Icon(Icons.arrow_upward), title: Text('خرج (${_kinds[i['kind']] ?? i['kind']})${i['item_id'] == null ? '' : ': ${names[i['item_id']] ?? i['item_id']}'}'), trailing: Text('${i['qty']}', style: _big)),
               ],
               if (o['status'] == 'draft') ...[
-                const SizedBox(height: 8),
-                Text('المواد الخام المستهلكة', style: Theme.of(context).textTheme.titleSmall),
+                _step(context, '١', 'ماذا دخل المكبس؟ (المواد الخام)'),
                 for (final r in _inputs) _row(r, raw, showKind: false),
                 TextButton.icon(onPressed: () => setState(() => _inputs.add(_Row()..kind = 'input')), icon: const Icon(Icons.add), label: const Text('مادة أخرى')),
-                Text('النواتج', style: Theme.of(context).textTheme.titleSmall),
+                _step(context, '٢', 'ماذا خرج؟ (النواتج)'),
                 for (final r in _outputs) _row(r, outItems, showKind: true),
                 TextButton.icon(onPressed: () => setState(() => _outputs.add(_Row())), icon: const Icon(Icons.add), label: const Text('ناتج آخر')),
-                Text('تكاليف التحويل (اختياري)', style: Theme.of(context).textTheme.titleSmall),
-                for (final c in _costs)
-                  Row(children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: c.type,
-                        items: const [
-                          DropdownMenuItem(value: 'labor_fixed', child: Text('أجور ثابتة')), DropdownMenuItem(value: 'labor_variable', child: Text('أجور متغيرة')),
-                          DropdownMenuItem(value: 'energy', child: Text('طاقة')), DropdownMenuItem(value: 'overhead', child: Text('مصاريف عامة')), DropdownMenuItem(value: 'other', child: Text('أخرى')),
-                        ],
-                        onChanged: (v) => c.type = v!,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(child: TextField(controller: c.amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المبلغ'))),
-                  ]),
-                TextButton.icon(onPressed: () => setState(() => _costs.add(_CostRow())), icon: const Icon(Icons.add), label: const Text('تكلفة')),
-                const Text('الخادم يتحقق من توازن الكتل (المدخل = التام + الخردة + الهدر + المرفوض) ويحسب التكلفة.'),
+                Card(
+                  color: balanced ? Colors.green.shade50 : Colors.amber.shade50,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('دخل ${fmt(inSum)}  •  خرج ${fmt(outSum)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      Text(inSum == 0 ? 'أدخل الكميات ليظهر التوازن' : balanced ? 'متوازن ✓' : 'الفرق ${fmt(diff.abs())} ${diff > 0 ? 'لم يُسجَّل له ناتج — سجّله هدرًا أو خردة' : 'الناتج أكبر من المدخل!'}', style: const TextStyle(fontSize: 16)),
+                      const Text('(معاينة فقط — الخادم يتحقق من التوازن ويحسب التكلفة)', style: TextStyle(fontSize: 13)),
+                    ]),
+                  ),
+                ),
                 const SizedBox(height: 8),
-                FilledButton(onPressed: _busy ? null : _complete, child: Text(_busy ? '...' : 'إكمال الإنتاج')),
+                ExpansionTile(
+                  title: const Text('تكاليف إضافية (اختياري)', style: TextStyle(fontSize: 17)),
+                  maintainState: true,
+                  childrenPadding: const EdgeInsets.only(bottom: 8),
+                  children: [
+                    for (final c in _costs)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: c.type,
+                              items: const [
+                                DropdownMenuItem(value: 'labor_fixed', child: Text('أجور ثابتة')), DropdownMenuItem(value: 'labor_variable', child: Text('أجور متغيرة')),
+                                DropdownMenuItem(value: 'energy', child: Text('طاقة')), DropdownMenuItem(value: 'overhead', child: Text('مصاريف عامة')), DropdownMenuItem(value: 'other', child: Text('أخرى')),
+                              ],
+                              onChanged: (v) => c.type = v!,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: TextField(controller: c.amount, style: _big, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المبلغ'))),
+                        ]),
+                      ),
+                    TextButton.icon(onPressed: () => setState(() => _costs.add(_CostRow())), icon: const Icon(Icons.add), label: const Text('تكلفة')),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(icon: const Icon(Icons.check), onPressed: _busy ? null : _complete, label: Text(_busy ? '...' : 'إكمال الإنتاج')),
               ],
             ]),
     );
   }
 
-  Widget _row(_Row r, List<Map<String, dynamic>> items, {required bool showKind}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(children: [
-          if (showKind)
-            DropdownButtonFormField<String>(
-              initialValue: r.kind,
-              decoration: const InputDecoration(labelText: 'النوع'),
-              items: const [DropdownMenuItem(value: 'good', child: Text('منتج تام')), DropdownMenuItem(value: 'scrap', child: Text('خردة مستردة')), DropdownMenuItem(value: 'waste', child: Text('هدر')), DropdownMenuItem(value: 'reject', child: Text('مرفوض'))],
-              onChanged: (v) => setState(() => r.kind = v!),
-            ),
-          if (!showKind || r.kind == 'good' || r.kind == 'scrap') MasterDropdown(label: 'الصنف', rows: items, value: r.item, onChanged: (v) => r.item = v),
-          TextField(controller: r.qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكمية')),
-        ]),
+  Widget _row(_Row r, List<Map<String, dynamic>> items, {required bool showKind}) => Card(
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (showKind) ...[
+              Wrap(spacing: 8, children: [
+                for (final e in _kinds.entries) ChoiceChip(label: Text(e.value, style: const TextStyle(fontSize: 16)), selected: r.kind == e.key, onSelected: (_) => setState(() => r.kind = e.key)),
+              ]),
+              const SizedBox(height: 10),
+            ],
+            if (!showKind || r.kind == 'good' || r.kind == 'scrap') ...[MasterDropdown(label: 'الصنف', rows: items, value: r.item, onChanged: (v) => r.item = v), const SizedBox(height: 12)],
+            TextField(controller: r.qty, style: _big, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'الكمية')),
+          ]),
+        ),
       );
 }

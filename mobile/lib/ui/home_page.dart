@@ -77,9 +77,11 @@ class HomePage extends StatelessWidget {
     );
   }
 
+  static const _hidden = SizedBox.shrink();
+
   /// A section title with its big buttons in a two-column grid; both disappear when this user may use none of them.
   List<Widget> _sectionOf(dynamic app, String title, List<Widget> tiles) {
-    final shown = tiles.where((w) => w is! SizedBox).toList();
+    final shown = tiles.where((w) => !identical(w, _hidden)).toList();
     if (shown.isEmpty) return const [];
     return [
       _section(title),
@@ -92,10 +94,10 @@ class HomePage extends StatelessWidget {
   /// A screen is shown only to users who hold its permission (the server checks it again on every request). `perm == null` = everyone.
   /// Big square button: one icon, one short word. Half the screen width each, so two fit on every phone.
   Widget _tile(BuildContext c, IconData i, String t, Widget page, String? perm) {
-    if (perm != null && !Scope.of(c).can(perm)) return const SizedBox.shrink();
+    if (perm != null && !Scope.of(c).can(perm)) return _hidden;
     final w = (MediaQuery.of(c).size.width - 16 * 2 - 10) / 2;
     final cs = Theme.of(c).colorScheme;
-    return Container(
+    return SizedBox(
       width: w,
       height: 118,
       child: Material(

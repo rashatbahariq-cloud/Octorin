@@ -14,6 +14,8 @@ class _PurchasePageState extends State<PurchasePage> with SaveToQueue {
   final _form = GlobalKey<FormState>();
   final _qty = TextEditingController(), _price = TextEditingController();
   String? _sup, _wh, _item;
+  static const _big = TextStyle(fontSize: 22, fontWeight: FontWeight.bold);
+  double get _total => (double.tryParse(parseAmount(_qty.text) ?? '') ?? 0) * (double.tryParse(parseAmount(_price.text) ?? '') ?? 0);
   @override
   Widget build(BuildContext context) {
     final db = Scope.of(context).db;
@@ -23,17 +25,32 @@ class _PurchasePageState extends State<PurchasePage> with SaveToQueue {
         key: _form,
         child: ListView(padding: const EdgeInsets.all(16), children: [
           MasterDropdown(label: 'المورد', rows: db.list('suppliers'), value: _sup, autoSelect: false, onChanged: (v) => _sup = v),
+          const SizedBox(height: 14),
           MasterDropdown(label: 'المخزن', rows: db.list('warehouses'), value: _wh, onChanged: (v) => _wh = v),
+          const SizedBox(height: 14),
           MasterDropdown(label: 'الصنف', rows: db.list('items'), value: _item, onChanged: (v) => _item = v),
-          TextFormField(controller: _qty, decoration: const InputDecoration(labelText: 'الكمية'), keyboardType: TextInputType.number, validator: (v) => parseAmount(v ?? '') == null ? 'أدخل كمية صحيحة' : null),
-          TextFormField(controller: _price, decoration: const InputDecoration(labelText: 'سعر الوحدة'), keyboardType: TextInputType.number, validator: (v) => parseAmount(v ?? '') == null ? 'أدخل سعراً صحيحاً' : null),
-          const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('يُنشأ كمسودة؛ الإرسال للموافقة والاستلام من شاشة «أوامر الشراء».')),
-          FilledButton(
+          const SizedBox(height: 14),
+          TextFormField(controller: _qty, style: _big, decoration: const InputDecoration(labelText: 'الكمية'), keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), validator: (v) => parseAmount(v ?? '') == null ? 'أدخل كمية صحيحة' : null),
+          const SizedBox(height: 14),
+          TextFormField(controller: _price, style: _big, decoration: const InputDecoration(labelText: 'سعر الوحدة'), keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), validator: (v) => parseAmount(v ?? '') == null ? 'أدخل سعراً صحيحاً' : null),
+          Card(
+            margin: const EdgeInsets.symmetric(vertical: 16),
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('الإجمالي: ${fmt(_total)}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                const Text('يُحفظ كمسودة، ثم يُرسَل للموافقة والاستلام من «أوامر الشراء».', style: TextStyle(fontSize: 15)),
+              ]),
+            ),
+          ),
+          FilledButton.icon(
+            icon: const Icon(Icons.check),
             onPressed: () {
               if (!_form.currentState!.validate()) return;
               saveOp('purchase.create', {'supplierId': _sup, 'warehouseId': _wh, 'items': [{'itemId': _item, 'qty': parseAmount(_qty.text), 'unitPrice': parseAmount(_price.text)}]});
             },
-            child: const Text('حفظ'),
+            label: const Text('حفظ'),
           ),
         ]),
       ),
@@ -61,8 +78,10 @@ class _VoucherPageState extends State<VoucherPage> with SaveToQueue {
         key: _form,
         child: ListView(padding: const EdgeInsets.all(16), children: [
           MasterDropdown(label: 'المورد', rows: db.list('suppliers'), value: _sup, autoSelect: false, onChanged: (v) => _sup = v),
+          const SizedBox(height: 14),
           MasterDropdown(label: 'الصندوق', rows: db.list('cashboxes'), value: _box, onChanged: (v) => _box = v),
-          TextFormField(controller: _amount, decoration: const InputDecoration(labelText: 'المبلغ'), keyboardType: TextInputType.number, validator: (v) => parseAmount(v ?? '') == null ? 'أدخل مبلغاً صحيحاً' : null),
+          const SizedBox(height: 14),
+          TextFormField(controller: _amount, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold), decoration: const InputDecoration(labelText: 'المبلغ'), keyboardType: TextInputType.number, validator: (v) => parseAmount(v ?? '') == null ? 'أدخل مبلغاً صحيحاً' : null),
           const SizedBox(height: 16),
           FilledButton(
             onPressed: () {

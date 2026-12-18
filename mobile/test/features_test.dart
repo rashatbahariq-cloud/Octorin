@@ -234,6 +234,48 @@ void main() {
     expect((b['outputs'] as List).single, {'kind': 'good', 'itemId': 'i2', 'qty': '900'});
   });
 
+  testWidgets('purchase: shows the total while typing and keeps the supplier a deliberate choice', (t) async {
+    final api = ScriptedApi()..offline = true;
+    final s = await boot(api, fakeServices());
+    await show(t, s, const PurchasePage());
+    await t.enterText(find.widgetWithText(TextFormField, 'الكمية'), '5000');
+    await t.enterText(find.widgetWithText(TextFormField, 'سعر الوحدة'), '350');
+    await t.pumpAndSettle();
+    expect(find.text('الإجمالي: 1,750,000'), findsOneWidget);
+    // nothing is chosen for the user here (two warehouses, two items, and a supplier is never auto-picked)
+    await t.tap(find.text('حفظ'));
+    await t.pumpAndSettle();
+    expect(s.db.pending, isEmpty);
+    expect(find.text('مطلوب'), findsNWidgets(3));
+  });
+
+  testWidgets('production: live balance, output kinds as buttons, item names instead of ids', (t) async {
+    final api = ScriptedApi();
+    api.routes['GET /v1/production/orders/o1'] = (_) => {'id': 'o1', 'number': 'PRD-1', 'status': 'draft', 'inputs': [], 'outputs': [], 'costs': [], 'workers': []};
+    api.routes['POST /v1/production/orders/o1/complete'] = (_) => {'ok': true};
+    final s = await boot(api, fakeServices());
+    await show(t, s, const ProductionDetailPage(id: 'o1'));
+    expect(find.text('أدخل الكميات ليظهر التوازن'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'الكمية').at(0), '1000');
+    await t.enterText(find.widgetWithText(TextField, 'الكمية').at(1), '900');
+    await t.pumpAndSettle();
+    expect(find.textContaining('دخل 1,000'), findsOneWidget);
+    expect(find.textContaining('الفرق 100'), findsOneWidget);
+    // record the remaining 100 as waste with the kind buttons
+    await t.tap(find.text('ناتج آخر'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('هدر').last);
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'الكمية').at(2), '100');
+    await t.pumpAndSettle();
+    expect(find.text('متوازن ✓'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('إكمال الإنتاج'), 300, scrollable: find.byType(Scrollable).first);
+    await t.tap(find.text('إكمال الإنتاج'));
+    await t.pumpAndSettle();
+    final b = api.bodies['POST /v1/production/orders/o1/complete']!.single;
+    expect((b['outputs'] as List).map((o) => (o as Map)['kind']), ['good', 'waste']);
+  });
+
   testWidgets('voice: the microphone fills the text; the engine is reported as device speech; nothing is saved before approval', (t) async {
     final api = ScriptedApi();
     api.routes['POST /v1/voice/parse'] = (b) => {'id': 'v1', 'intent': 'expense', 'fields': {'amount': '75000'}, 'arithmetic': {}, 'warnings': [], 'questions': [], 'missing': []};
