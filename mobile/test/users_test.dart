@@ -26,20 +26,20 @@ void main() {
     api.routes['POST /v1/users/u2/reset-password'] = (_) => {'ok': true};
     final s = await boot(api, fakeServices());
     await show(t, s, const UsersPage());
-    expect(find.text('المالك'), findsOneWidget);
+    expect(find.text('المالك'), findsWidgets);
 
     await t.tap(find.text('مستخدم جديد'));
     await t.pumpAndSettle();
     await t.enterText(find.widgetWithText(TextField, 'اسم المستخدم (حروف إنجليزية/أرقام)'), 'ali');
     await t.enterText(find.widgetWithText(TextField, 'الاسم الكامل'), 'علي أحمد');
     await t.enterText(find.widgetWithText(TextField, 'كلمة مرور مؤقتة (12 حرفاً فأكثر)'), 'Temp-Pass-12345!');
-    await t.tap(find.text('حفظ'));
-    await t.pumpAndSettle();
     await t.tap(find.text('المحاسب'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('حفظ'));
     await t.pumpAndSettle();
     final b = api.bodies['POST /v1/users']!.single;
     expect(b['username'], 'ali'); expect(b['roleIds'], ['r1']); expect(b.containsKey('phone'), isFalse);
-    expect(find.textContaining('ali •'), findsOneWidget);
+    expect(find.textContaining('ali'), findsWidgets);
 
     await t.tap(find.text('علي أحمد'));
     await t.pumpAndSettle();

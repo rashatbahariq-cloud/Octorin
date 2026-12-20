@@ -68,7 +68,7 @@ void main() {
     await show(t, s, const ReportsPage());
     expect(find.text('شركة النور'), findsOneWidget);
     expect(find.text('120,000'), findsWidgets);
-    await t.tap(find.text('ربحية الأصناف'));
+    await t.tap(find.text('أرباح الأصناف'));
     await t.pumpAndSettle();
     expect(find.textContaining('33.33'), findsOneWidget);
   });

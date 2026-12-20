@@ -494,6 +494,7 @@ class _EquipmentPageState extends State<EquipmentPage> {
 }
 
 // ───────────── reports ─────────────
+/// Three plain questions: who owes us, whom do we owe, what do we earn per item. All numbers come from the server.
 class ReportsPage extends StatelessWidget {
   const ReportsPage({super.key});
   @override
@@ -503,17 +504,14 @@ class ReportsPage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('التقارير'),
         bottom: const TabBar(
-          tabs: [
-            Tab(text: 'أعمار الذمم'),
-            Tab(text: 'ذمم الموردين'),
-            Tab(text: 'ربحية الأصناف'),
-          ],
+          labelStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          tabs: [Tab(text: 'ديون الزبائن'), Tab(text: 'ديون الموردين'), Tab(text: 'أرباح الأصناف')],
         ),
       ),
       body: const TabBarView(
         children: [
-          _AgingTab(path: '/v1/reports/ar-aging'),
-          _AgingTab(path: '/v1/reports/ap-aging'),
+          _AgingTab(path: '/v1/reports/ar-aging', title: 'إجمالي ما لنا عند الزبائن', empty: 'لا توجد ديون على الزبائن'),
+          _AgingTab(path: '/v1/reports/ap-aging', title: 'إجمالي ما علينا للموردين', empty: 'لا توجد ديون للموردين'),
           _ProfitTab(),
         ],
       ),
@@ -522,50 +520,49 @@ class ReportsPage extends StatelessWidget {
 }
 
 class _AgingTab extends StatelessWidget {
-  const _AgingTab({required this.path});
-  final String path;
+  const _AgingTab({required this.path, required this.title, required this.empty});
+  final String path, title, empty;
   @override
   Widget build(BuildContext context) {
     final app = Scope.of(context);
+    final cs = Theme.of(context).colorScheme;
     return FutureBuilder<Map<String, dynamic>>(
       future: app.api.get(path),
       builder: (c, s) {
-        if (s.connectionState != ConnectionState.done)
-          return const Center(child: CircularProgressIndicator());
-        if (s.hasError)
-          return const Center(
-            child: Text('تعذر تحميل التقرير — يلزم اتصال بالخادم'),
-          );
+        if (s.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+        if (s.hasError) return const Center(child: Text('تعذر تحميل التقرير — يلزم اتصال بالخادم'));
         final d = s.data!;
         final rows = (d['rows'] as List).cast<Map>();
-        num n(Object? v) => double.parse('$v');
+        double n(Object? v) => double.parse('$v');
         return ListView(
+          padding: const EdgeInsets.all(12),
           children: [
-            ListTile(
-              title: const Text('الإجمالي'),
-              trailing: Text(
-                fmt(n(d['grandTotal'])),
-                style: const TextStyle(fontWeight: FontWeight.bold),
+            Card(
+              color: cs.primaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(children: [
+                  Text(title, style: const TextStyle(fontSize: 16)),
+                  const SizedBox(height: 4),
+                  Text(fmt(n(d['grandTotal'])), style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+                ]),
               ),
             ),
             for (final r in rows)
-              ExpansionTile(
-                title: Text('${r['partyName']}'),
-                trailing: Text(fmt(n(r['total']))),
-                children: [
-                  ListTile(
-                    dense: true,
-                    title: Text(
-                      'غير مستحق: ${fmt(n(r['current']))}   1–30: ${fmt(n(r['d1_30']))}   31–60: ${fmt(n(r['d31_60']))}   61–90: ${fmt(n(r['d61_90']))}   +90: ${fmt(n(r['d90_plus']))}',
-                    ),
-                  ),
-                ],
+              Card(
+                child: ExpansionTile(
+                  title: Text('${r['partyName']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  subtitle: n(r['d90_plus']) > 0 ? Text('منه متأخر أكثر من 90 يوماً: ${fmt(n(r['d90_plus']))}', style: TextStyle(color: cs.error)) : null,
+                  trailing: Text(fmt(n(r['total'])), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  children: [
+                    for (final e in [('غير مستحق بعد', 'current'), ('متأخر 1–30 يوماً', 'd1_30'), ('متأخر 31–60 يوماً', 'd31_60'), ('متأخر 61–90 يوماً', 'd61_90'), ('متأخر أكثر من 90 يوماً', 'd90_plus')])
+                      if (n(r[e.$2]) != 0)
+                        Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [Expanded(child: Text(e.$1)), Text(fmt(n(r[e.$2])), style: const TextStyle(fontWeight: FontWeight.bold))])),
+                  ],
+                ),
               ),
-            if (rows.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: Text('لا توجد ذمم مفتوحة')),
-              ),
+            if (rows.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(empty, style: const TextStyle(fontSize: 16)))),
           ],
         );
       },
@@ -578,19 +575,29 @@ class _ProfitTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = Scope.of(context);
+    double n(Object? v) => double.parse('$v');
     return RemoteList(
       load: () => app.api.getList('/v1/reports/item-profit'),
       empty: 'لا توجد مبيعات',
-      itemBuilder: (c, r, _) => ListTile(
-        title: Text('${r['name']}'),
-        subtitle: Text(
-          'كمية ${fmt(double.parse('${r['qty']}'))} • إيراد ${fmt(double.parse('${r['revenue']}'))} • تكلفة ${fmt(double.parse('${r['cogs']}'))}',
-        ),
-        trailing: Text(
-          '${fmt(double.parse('${r['grossProfit']}'))}${r['marginPct'] != null ? '\n${r['marginPct']}٪' : ''}',
-          textAlign: TextAlign.center,
-        ),
-      ),
+      itemBuilder: (c, r, _) {
+        final profit = n(r['grossProfit']);
+        return Card(
+          margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text('${r['name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                Text(fmt(profit), style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: profit < 0 ? Colors.red : Colors.green.shade700)),
+              ]),
+              const SizedBox(height: 6),
+              Text('الربح${r['marginPct'] != null ? ' (${r['marginPct']}٪)' : ''}', style: const TextStyle(fontSize: 13)),
+              const Divider(),
+              Text('الكمية ${fmt(n(r['qty']))}   •   المبيعات ${fmt(n(r['revenue']))}   •   التكلفة ${fmt(n(r['cogs']))}'),
+            ]),
+          ),
+        );
+      },
     );
   }
 }
