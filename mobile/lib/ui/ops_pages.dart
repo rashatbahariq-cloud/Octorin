@@ -391,18 +391,17 @@ class EquipmentPage extends StatefulWidget {
 class _EquipmentPageState extends State<EquipmentPage> {
   int _rev = 0;
   Future<void> _new() async {
-    final v = await askFields(context, 'معدة جديدة', const [
-      FieldSpec('code', 'الرمز'),
-      FieldSpec('nameAr', 'الاسم'),
-    ]);
+    final v = await askFields(context, 'معدة جديدة', const [FieldSpec('nameAr', 'اسم المعدة (مثل: مكبس ١)')]);
     if (v == null || !mounted) return;
-    final r = await guarded(
-      context,
-      () => Scope.of(
-        context,
-      ).api.post('/v1/equipment', {'code': v['code'], 'nameAr': v['nameAr']}),
-      ok: 'أُضيفت المعدة',
-    );
+    final api = Scope.of(context).api;
+    final r = await guarded(context, () async {
+      var max = 0;
+      for (final e in await api.getList('/v1/equipment')) {
+        final m = RegExp(r'^EQ-(\d+)$').firstMatch('${(e as Map)['code']}');
+        if (m != null && int.parse(m.group(1)!) > max) max = int.parse(m.group(1)!);
+      }
+      return api.post('/v1/equipment', {'code': 'EQ-${(max + 1).toString().padLeft(3, '0')}', 'nameAr': v['nameAr']});
+    }, ok: 'أُضيفت المعدة');
     if (r != null) setState(() => _rev++);
   }
 
@@ -457,7 +456,7 @@ class _EquipmentPageState extends State<EquipmentPage> {
       appBar: AppBar(title: const Text('المعدات والصيانة')),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
-        label: const Text('معدة'),
+        label: const Text('معدة جديدة'),
         onPressed: _new,
       ),
       body: KeyedSubtree(
@@ -465,28 +464,34 @@ class _EquipmentPageState extends State<EquipmentPage> {
         child: RemoteList(
           load: () => app.api.getList('/v1/equipment'),
           empty: 'لا توجد معدات',
-          itemBuilder: (c, e, _) => ExpansionTile(
-            leading: const Icon(Icons.precision_manufacturing),
-            title: Text('${e['name_ar']}'),
-            subtitle: Text(
-              'توقف: ${e['downtime_hours']} ساعة • صيانة: ${fmt(double.parse('${e['maintenance_cost']}'))} • ${e['events']} حدث',
-            ),
-            children: [
-              Wrap(
-                spacing: 8,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => _log(e, 'breakdown'),
-                    child: const Text('تسجيل عطل'),
+          itemBuilder: (c, e, _) {
+            final hours = double.tryParse('${e['downtime_hours']}') ?? 0;
+            final cost = double.tryParse('${e['maintenance_cost']}') ?? 0;
+            return Card(
+              margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Icon(Icons.precision_manufacturing, size: 30),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text('${e['name_ar']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+                  ]),
+                  const SizedBox(height: 8),
+                  Text(
+                    e['events'].toString() == '0' ? 'لا أعطال ولا صيانة مسجلة' : 'توقف ${fmt(hours)} ساعة • تكلفة الصيانة ${fmt(cost)} • ${e['events']} حدث',
+                    style: const TextStyle(fontSize: 15),
                   ),
-                  OutlinedButton(
-                    onPressed: () => _log(e, 'preventive'),
-                    child: const Text('صيانة وقائية'),
-                  ),
-                ],
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700), onPressed: () => _log(e, 'breakdown'), icon: const Icon(Icons.warning_amber), label: const Text('تسجيل عطل'))),
+                    const SizedBox(width: 8),
+                    Expanded(child: FilledButton.tonalIcon(onPressed: () => _log(e, 'preventive'), icon: const Icon(Icons.build_circle), label: const Text('صيانة وقائية'))),
+                  ]),
+                ]),
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

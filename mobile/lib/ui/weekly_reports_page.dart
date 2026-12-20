@@ -35,12 +35,23 @@ class _WeeklyReportsPageState extends State<WeeklyReportsPage> {
         key: ValueKey(_rev),
         load: () => api.getList('/v1/weekly-reports'),
         empty: 'لا توجد تقارير بعد — يُنشأ تقرير تلقائياً صباح كل اثنين',
-        itemBuilder: (c, r, reload) => ListTile(
-          leading: const Icon(Icons.summarize),
-          title: Text('${r['week_start']}  →  ${r['week_end']}', textDirection: TextDirection.ltr),
-          subtitle: Text('المبيعات ${_n(r['sales_total'])} • النتيجة ${_n(r['net'])}${r['generated_by'] == 'system' ? ' • تلقائي' : ''}'),
-          onTap: () => Navigator.of(c).push(MaterialPageRoute(builder: (_) => WeeklyReportDetailPage(id: r['id'] as String, sharer: widget.sharer, opener: widget.opener))),
-        ),
+        itemBuilder: (c, r, reload) {
+          final net = double.tryParse('${r['net']}');
+          return Card(
+            margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            child: ListTile(
+              contentPadding: const EdgeInsets.all(14),
+              leading: const Icon(Icons.summarize, size: 34),
+              title: Text('من ${r['week_start']} إلى ${r['week_end']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('المبيعات ${_n(r['sales_total'])}\nالنتيجة ${_n(r['net'])}${r['generated_by'] == 'system' ? '\nتلقائي' : ''}', style: TextStyle(fontSize: 15, color: net != null && net < 0 ? Colors.red : null)),
+              ),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => Navigator.of(c).push(MaterialPageRoute(builder: (_) => WeeklyReportDetailPage(id: r['id'] as String, sharer: widget.sharer, opener: widget.opener))),
+            ),
+          );
+        },
       ),
     );
   }
@@ -83,9 +94,10 @@ class WeeklyReportDetailPage extends StatelessWidget {
   }
 
   Widget _sec(BuildContext c, String title, List<Widget> kids) => Card(
-        child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: Theme.of(c).textTheme.titleSmall), const Divider(), ...kids])),
+        child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)), const Divider(), ...kids])),
       );
-  Widget _kv(String k, String v) => Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Row(children: [Expanded(child: Text(k)), Text(v)]));
+  Widget _kv(String k, String v) => Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [Expanded(child: Text(k, style: const TextStyle(fontSize: 15))), Text(v, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold))]));
+  Widget _big(String label, String value, Color? color) => Expanded(child: Card(color: color, child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [Text(label, style: const TextStyle(fontSize: 14)), const SizedBox(height: 4), FittedBox(child: Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)))]))));
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +133,22 @@ class WeeklyReportDetailPage extends StatelessWidget {
           final sales = d['sales'] as Map, pur = d['purchases'] as Map, exp = d['expenses'] as Map, res = d['result'] as Map;
           final ar = d['receivables'] as Map, ap = d['payables'] as Map, pay = d['payroll'] as Map;
           return ListView(padding: const EdgeInsets.all(12), children: [
-            Text('${d['weekStart']} → ${d['weekEnd']}  •  ${d['baseCurrency']}', textDirection: TextDirection.ltr),
+            Text('من ${d['weekStart']} إلى ${d['weekEnd']}  •  ${d['baseCurrency']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            Row(children: [
+              _big('المبيعات', _n(sales['total']), Theme.of(context).colorScheme.primaryContainer),
+              _big('نتيجة الأسبوع', _n(res['net']), (double.tryParse('${res['net']}') ?? 0) < 0 ? Colors.red.shade100 : Colors.green.shade100),
+            ]),
+            Row(children: [
+              FilledButton.icon(onPressed: () async {
+                final r = await guarded(context, () => api.get('/v1/weekly-reports/$id'));
+                if (r != null && context.mounted) await _whatsapp(context, r['data'] as Map);
+              }, icon: const Icon(Icons.send), label: const Text('إرسال بالواتساب')),
+              const SizedBox(width: 8),
+              FilledButton.tonalIcon(onPressed: () async {
+                final b = await guarded(context, () => api.getBytes('/v1/weekly-reports/$id/pdf'));
+                if (b != null) await sharer(Uint8List.fromList(b), 'weekly-report.pdf');
+              }, icon: const Icon(Icons.picture_as_pdf), label: const Text('PDF')),
+            ]),
             _sec(context, 'الأداء', [
               _kv('المبيعات (${sales['count']} فاتورة)', '${_n(sales['total'])}${_chg(sales['changePct'])}'),
               _kv('المشتريات (${pur['count']} فاتورة)', '${_n(pur['total'])}${_chg(pur['changePct'])}'),
